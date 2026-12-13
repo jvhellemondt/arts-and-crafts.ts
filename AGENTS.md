@@ -126,7 +126,13 @@ Store all prompts in .github/prompts/ with descriptive filenames. This keeps the
 
 ## Rule: use ADRs for architectural decisions
 
-Document all significant architectural decisions in the docs/adr/ directory using the ADR template. This provides context and rationale for future maintainers and helps track the evolution of the codebase.
+Document all significant architectural decisions in the ADR folder of the version they belong to. This provides context and rationale for future maintainers and helps track the evolution of the codebase. There is no root `docs/adr/`.
+
+- **v5** — `packages/v5/docs/adr/`, using the MADR template in `0000-madr-template-for-adr.md`. Decisions for the v5 add-on packages (`packages/v5-utils`, `packages/v5-hono`, `packages/v5-aws`) and `examples/v5` go here too.
+- **v4** — `packages/v4/docs/adr/`, using the format described in its `README.md`.
+- **v3** — has no ADR folder yet.
+
+Each folder numbers its ADRs on its own, and each has a `README.md` index to update when an ADR is added or renamed.
 
 ## Rule: check v5 rules before working on v5
 
