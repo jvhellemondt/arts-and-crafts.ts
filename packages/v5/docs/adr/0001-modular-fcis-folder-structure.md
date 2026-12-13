@@ -19,17 +19,17 @@ feature. The library (`packages/v5`) is sans-I/O; the reference module and shell
 
 ```
 packages/v5/src/module/
-  core/           shapes/ (Message, DomainEvent, Intent, Outcome, …)  capabilities/ (sans-I/O ports)
+  core/           shapes/ (Message, DomainEvent, Outcome, …)  capabilities/ (sans-I/O ports)
   useCases/       command/ query/ policy/  → each: capabilities/ + shapes/
   adapters/outbound/  capabilities/ (ports) + shapes/ (GatewayFailure, StoredEvent, …)
 
 examples/v5/
-  modules/<module>/core/       domain/ events/ intents/ anchors.ts
+  modules/<module>/core/       domain/ events/ anchors.ts
   modules/<module>/useCases/commands/<useCase>/   command decide decision handler
                                                    specifications/ rejections/ adapters/inbound/
   modules/<module>/useCases/queries/<useCase>/    query handler projection projector
-  modules/<module>/useCases/policies/<useCase>/   handler
-  modules/<module>/adapters/outbound/relays/      events/ intents/
+  modules/<module>/useCases/policies/<useCase>/   handler adapters/inbound/
+  modules/<module>/adapters/outbound/relays/      events/
   shell/    apps/hono/ apps/lambda/ main.ts       shared/  adapters/outbound/ utils/
 ```
 
@@ -47,7 +47,7 @@ library never commits to `Promise`, `ResultAsync`, or any I/O library.
   without the library depending on neverthrow.
 - **Screaming architecture.** A use case is a folder: its command, decider,
   decision, specifications, rejections, and inbound adapters sit together, so
-  intent is legible without touching sibling features.
+  what it does is legible without touching sibling features.
 
 ## Consequences
 

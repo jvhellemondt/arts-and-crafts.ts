@@ -53,5 +53,5 @@ tail the log at independent checkpoints.
 ## References
 
 - ADR-0004: Query and Projection Handling (projectors tail the same store)
-- ADR-0005: Intents, Outbox, and Intent Relay (sibling outbound worker)
+- ADR-0005: Policies and the Outcome Outbox (policy subscriptions tail the same store)
 - ADR-0008: Outbound Ports Return ResultAsync
