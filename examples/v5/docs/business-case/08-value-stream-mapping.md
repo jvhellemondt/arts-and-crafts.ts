@@ -69,8 +69,8 @@ flowchart LR
 | W2 | Manual email resend for unverified members | Manual processing | Admin overhead | Automated chaser policy (48h) |
 | W3 | ToS presented after verification — late surprise | Defect (process) | Abandonment after investment | Reorder funnel — ToS at registration |
 | W4 | Manual admin approval before activation | Over-processing | 1–5 days delay | Remove gate — system activates on criteria |
-| W5 | Manual welcome email send | Manual processing | Inconsistent timing | Intent/outbox on `MembershipActivated` |
-| W6 | Manual registry data entry | Manual processing | 1–3 days delay | Intent/outbox on `MembershipActivated` |
+| W5 | Manual welcome email send | Manual processing | Inconsistent timing | Policy on `MembershipActivated` |
+| W6 | Manual registry data entry | Manual processing | 1–3 days delay | Policy on `MembershipActivated` |
 | W7 | Late renewal reminders | Waiting | Preventable lapse | Time-based policy 30 days before expiry |
 | W8 | Manual invoice creation | Manual processing | Admin overhead | Automatic invoice on subscription period end |
 | W9 | Manual payment reconciliation | Manual processing | Admin overhead | Webhook-driven `PaymentReceived` event |

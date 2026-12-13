@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Define the precise command/event/policy structures for each bounded context, with full preconditions, emitted events, and intents. This session bridges the domain model and the implementation — everything agreed here maps directly to code.
+Define the precise command/event/policy structures for each bounded context, with full preconditions, emitted events, and the policies that react to them. This session bridges the domain model and the implementation — everything agreed here maps directly to code.
 
 ## Participants
 
@@ -14,6 +14,7 @@ Define the precise command/event/policy structures for each bounded context, wit
 
 - Preconditions on commands (the "specifications") split naturally into two types: **aggregate-level** (does the state allow this command?) and **domain-level** (does the broader domain allow this command?). Keeping them separate makes each independently testable.
 - Policies that cross context boundaries are modelled as **integration event reactions** — the upstream context publishes an event; the downstream context subscribes and issues a command to its own aggregate. No context writes to another context's aggregate.
+- **Side effects are policies, not part of the decision.** A command's decide step returns only events or a rejection. Sending an email or listing a member in the registry is a policy that reacts to the emitted event — "whenever `MembershipOpened`, send a verification email" — and decides nothing itself.
 - **Rejection reasons are first-class domain types**, not generic error strings. Each rejection carries enough context for the API layer to return a meaningful, actionable response.
 
 ## Membership BC — Full Command Catalogue
@@ -25,7 +26,7 @@ Define the precise command/event/policy structures for each bounded context, wit
 | **Payload** | `name: Name`, `email: Email` |
 | **Preconditions** | No membership exists for this identity |
 | **Emits** | `MembershipOpened` |
-| **Intents** | `SendEmailVerificationMail(email, verificationToken)` |
+| **Policies** | `SendVerificationEmail(email, verificationToken)` on `MembershipOpened` |
 | **Rejections** | `MembershipAlreadyExists` |
 
 ### `VerifyEmail`
@@ -35,7 +36,7 @@ Define the precise command/event/policy structures for each bounded context, wit
 | **Payload** | `membershipId: MembershipId`, `token: VerificationToken` |
 | **Preconditions** | Membership must exist; must not be closed; token must match the current verification token |
 | **Emits** | `EmailVerified(verifiedAt: SignedAt)` |
-| **Intents** | none |
+| **Policies** | none |
 | **Rejections** | `MembershipNotFound`, `MembershipClosed`, `TokenMismatch` |
 
 ### `AcceptTermsOfService`
@@ -45,7 +46,7 @@ Define the precise command/event/policy structures for each bounded context, wit
 | **Payload** | `membershipId: MembershipId`, `version: TosVersion`, `signedAt: SignedAt` |
 | **Preconditions** | Membership must exist; must not be closed; TOS version must be known |
 | **Emits** | `TermsOfServiceAccepted(version, signedAt)` |
-| **Intents** | none |
+| **Policies** | none |
 | **Rejections** | `MembershipNotFound`, `MembershipClosed`, `UnknownTosVersion` |
 
 ### `ActivateMembership`
@@ -55,7 +56,7 @@ Define the precise command/event/policy structures for each bounded context, wit
 | **Payload** | `membershipId: MembershipId` |
 | **Preconditions** | Membership must exist; must not be closed; must not already be active; email must be verified; ToS must be accepted |
 | **Emits** | `MembershipActivated` |
-| **Intents** | `SendWelcomeMail(email, name)`, `ListMemberInRegistry(membershipId, name, email)` |
+| **Policies** | `SendWelcomeMail(email, name)`, `ListMemberInRegistry(membershipId, name, email)` on `MembershipActivated` |
 | **Rejections** | `MembershipNotFound`, `MembershipClosed`, `MembershipAlreadyActive`, `EmailNotVerified`, `TermsNotAccepted` |
 
 ### `ChangeEmail`
@@ -65,7 +66,7 @@ Define the precise command/event/policy structures for each bounded context, wit
 | **Payload** | `membershipId: MembershipId`, `newEmail: Email` |
 | **Preconditions** | Membership must exist; must not be closed |
 | **Emits** | `EmailChanged(newEmail)`, `EmailVerificationInvalidated` |
-| **Intents** | `SendEmailVerificationMail(newEmail, verificationToken)` |
+| **Policies** | `SendVerificationEmail(newEmail, verificationToken)` on `EmailChanged` |
 | **Rejections** | `MembershipNotFound`, `MembershipClosed` |
 
 ### `ChangeAddress`
@@ -75,7 +76,7 @@ Define the precise command/event/policy structures for each bounded context, wit
 | **Payload** | `membershipId: MembershipId`, `address: Address` |
 | **Preconditions** | Membership must exist; must not be closed |
 | **Emits** | `AddressChanged(address)` |
-| **Intents** | none |
+| **Policies** | none |
 | **Rejections** | `MembershipNotFound`, `MembershipClosed` |
 
 ### `SuspendMembership`
@@ -85,7 +86,7 @@ Define the precise command/event/policy structures for each bounded context, wit
 | **Payload** | `membershipId: MembershipId`, `reason: SuspensionReason` |
 | **Preconditions** | Membership must exist; must be in `open` or `active` state; caller must be an authorised system (Payments or Conduct BC) |
 | **Emits** | `MembershipSuspended(reason, suspendedAt)` |
-| **Intents** | `SendSuspensionNotice(email, reason)` |
+| **Policies** | `SendSuspensionNotice(email, reason)` on `MembershipSuspended` |
 | **Rejections** | `MembershipNotFound`, `MembershipAlreadySuspended`, `MembershipClosed`, `NotAuthorised` |
 
 ### `ReinstateMembership`
@@ -95,7 +96,7 @@ Define the precise command/event/policy structures for each bounded context, wit
 | **Payload** | `membershipId: MembershipId` |
 | **Preconditions** | Membership must be in `suspended` state |
 | **Emits** | `MemberReinstated` |
-| **Intents** | `SendReinstatementNotice(email)` |
+| **Policies** | `SendReinstatementNotice(email)` on `MemberReinstated` |
 | **Rejections** | `MembershipNotFound`, `MembershipNotSuspended` |
 
 ### `CloseMembership`
@@ -105,7 +106,7 @@ Define the precise command/event/policy structures for each bounded context, wit
 | **Payload** | `membershipId: MembershipId` |
 | **Preconditions** | Membership must exist; must not already be closed |
 | **Emits** | `MembershipClosed` |
-| **Intents** | `SendClosureNotice(email)`, `RemoveMemberFromRegistry(membershipId, after: 30 days)` |
+| **Policies** | `SendClosureNotice(email)`, `RemoveMemberFromRegistry(membershipId, after: 30 days)` on `MembershipClosed` |
 | **Rejections** | `MembershipNotFound`, `MembershipAlreadyClosed` |
 
 ---
@@ -116,11 +117,11 @@ Define the precise command/event/policy structures for each bounded context, wit
 
 | Trigger | Policy | Action |
 |---------|--------|--------|
-| `MembershipOpened` | Send verification | Emit `SendEmailVerificationMail` intent |
+| `MembershipOpened` | `SendVerificationEmail` | Send the verification email |
 | `EmailChanged` | Invalidate verification | Emit `EmailVerificationInvalidated` in same decide step |
-| `EmailChanged` | Re-send verification | Emit `SendEmailVerificationMail` intent |
-| `MembershipActivated` | Onboard member | Emit `SendWelcomeMail` and `ListMemberInRegistry` intents |
-| `MembershipClosed` | Offboard member | Emit `SendClosureNotice` and `RemoveMemberFromRegistry` intents |
+| `EmailChanged` | `SendVerificationEmail` | Send the verification email to the new address |
+| `MembershipActivated` | Onboard member | `SendWelcomeMail`, `ListMemberInRegistry` |
+| `MembershipClosed` | Offboard member | `SendClosureNotice`, `RemoveMemberFromRegistry` |
 
 ### Cross-Context Policies
 

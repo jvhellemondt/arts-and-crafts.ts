@@ -20,7 +20,7 @@ The Institute of Digital Craftsmanship (IDC) is a professional membership body f
 
 ## How the Code Maps to the Domain
 
-The `examples/modules/membership/` directory implements the **Membership** bounded context. The remaining eight bounded contexts are documented in these session outputs to provide the realistic domain context that a professional association requires — they explain *why* the Membership design made the decisions it did: why email verification is an explicit lifecycle step, why TOS versioning is a first-class domain concept, why address capture is optional at registration but present in the model, and why the intent/outbox pattern is used for side effects like sending mail.
+The `examples/modules/membership/` directory implements the **Membership** bounded context. The remaining eight bounded contexts are documented in these session outputs to provide the realistic domain context that a professional association requires — they explain *why* the Membership design made the decisions it did: why email verification is an explicit lifecycle step, why TOS versioning is a first-class domain concept, why address capture is optional at registration but present in the model, and why side effects like sending mail are policies that react to events rather than part of the decision.
 
 ## Reading Guide
 

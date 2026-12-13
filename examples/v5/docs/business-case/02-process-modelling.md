@@ -25,11 +25,11 @@ Add structure to the Big Picture events by introducing swimlanes, actors (yellow
 | Step | Actor | Command | Policy triggered | Event emitted |
 |------|-------|---------|-----------------|---------------|
 | 1 | Prospective member | `OpenMembership` | Send verification email | `MembershipOpened` |
-| 2 | System (policy) | — | On `MembershipOpened` → dispatch intent | `[Intent] SendEmailVerificationMail` |
+| 2 | System (policy) | — | On `MembershipOpened` → `SendVerificationEmail` | — (an email is sent; no event) |
 | 3 | Prospective member | `VerifyEmail` | — | `EmailVerified` |
 | 4 | Prospective member | `AcceptTermsOfService` | Validate TOS version is known | `TermsOfServiceAccepted` |
 | 5 | Prospective member | `ActivateMembership` | Requires verified email + accepted ToS | `MembershipActivated` |
-| 6 | System (policy) | — | On `MembershipActivated` → dispatch intents | `[Intent] SendWelcomeMail`, `[Intent] ListMemberInRegistry` |
+| 6 | System (policy) | — | On `MembershipActivated` → `SendWelcomeMail`, `ListMemberInRegistry` | — (an email is sent; the registry lists the member) |
 
 ```mermaid
 sequenceDiagram
@@ -40,7 +40,7 @@ sequenceDiagram
 
     Member->>M: OpenMembership(name, email)
     M-->>Member: MembershipOpened
-    M--)N: [Intent] SendEmailVerificationMail
+    M--)N: [Policy] SendVerificationEmail
     N-->>Member: Verification email
 
     Member->>M: VerifyEmail(token)
@@ -51,8 +51,8 @@ sequenceDiagram
 
     Member->>M: ActivateMembership
     M-->>Member: MembershipActivated
-    M--)N: [Intent] SendWelcomeMail
-    M--)R: [Intent] ListMemberInRegistry
+    M--)N: [Policy] SendWelcomeMail
+    M--)R: [Policy] ListMemberInRegistry
     N-->>Member: Welcome email
 ```
 
@@ -61,7 +61,7 @@ sequenceDiagram
 | Step | Actor | Command | Policy triggered | Events emitted |
 |------|-------|---------|-----------------|----------------|
 | 1 | Active/open member | `ChangeEmail` | Invalidate current verification | `EmailChanged`, `EmailVerificationInvalidated` |
-| 2 | System (policy) | — | On `EmailChanged` → dispatch intent | `[Intent] SendEmailVerificationMail` |
+| 2 | System (policy) | — | On `EmailChanged` → `SendVerificationEmail` | — (an email is sent; no event) |
 | 3 | Member | `VerifyEmail` | — | `EmailVerified` |
 
 Note: if the member was `active` when they changed their email, they remain `active` — email re-verification is required for security but does not demote status. However, certain high-trust operations (e.g. requesting a new certification) require a currently verified email.

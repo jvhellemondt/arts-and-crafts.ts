@@ -70,8 +70,8 @@ examples/v5/
 │   └── utils/        # Pure utility functions
 ├── modules/
 │   └── membership/
-│       ├── core/     # Domain model: value objects, events, intents
-│       ├── adapters/ # Module-level outbound adapters (relays)
+│       ├── core/     # Domain model: value objects, events
+│       ├── adapters/ # Module-level outbound adapters (event relays)
 │       └── useCases/ # Commands, queries, and policies
 └── shell/            # Application wiring and entrypoints (Hono, Lambda)
 ```
@@ -83,26 +83,32 @@ flows through typed capability interfaces (`LoadDomainEvents`,
 ### Request flow
 
 ```
-Inbound Adapter (hono.ts / lambda.ts)
+Inbound Adapter (hono.ts / lambda.ts / eventStore.ts)
   — validates input with a Zod schema
-  — constructs a typed Command or Query
+  — constructs a typed Command or Query, or reads an event
+  — stages an Invalid or Failure in the Outbox (commands and policies)
         │
         ▼
 Handler (handler.ts)
   — loads a Decider's state via the Repository (commands)
     or loads a Projection (queries)
-  — calls decide() to turn a command into events (commands only)
-  — appends events to the EventStore (commands)
-  — stages intents in the Outbox (commands)
+  — calls decide() to turn a command into a Decision (commands only)
+  — persists the Decision through the DecisionWriter (commands):
+    accepted events go to the EventStore, a rejection to the Outbox
+  — performs one side effect through an outbound port (policies)
         │
         ▼
-EventStore (append-only log) · Outbox (pending intents) · ProjectionStore (read model)
+EventStore (accepted decisions) · Outbox (rejections, failures, invalid input) · ProjectionStore (read model)
         │
         ▼
 Background workers
-  — IntentRelay: drains the Outbox and dispatches to intent handlers
+  — Policy subscriptions: read new events from the EventStore and hand them to a policy handler
   — Projector: advances a read model by folding new events
 ```
+
+Only accepted decisions reach the event store. A bad outcome — a rejected
+command, a failed side effect, input that does not parse — is staged in the
+outbox instead, as it is and with what caused it, best effort.
 
 ### Key patterns, with an example
 
@@ -115,10 +121,16 @@ exercises the full write path:
   composable predicate the decider consults before allowing the command.
 - **EventStore** — `shared/adapters/outbound/EventStore.InMemory.ts` is the
   append-only log the Repository reads/writes `MembershipEventV1`s to.
-- **Outbox / IntentRelay** — opening a membership stages a
-  `NotifyUserToVerifyEmail` intent in `shared/adapters/outbound/Outbox.InMemory.ts`;
-  `shared/adapters/outbound/IntentRelay.ts` polls the outbox and dispatches
-  each intent to its handler (see `useCases/policies/notifyUserToVerifyEmail/`).
+- **DecisionWriter / Outbox** — `shared/adapters/outbound/DecisionWriter.InMemory.ts`
+  appends an accepted decision's events to the event store and stages a
+  rejected decision's rejection in `shared/adapters/outbound/Outbox.InMemory.ts`.
+- **Policy** — `useCases/policies/sendVerificationEmail/` reacts to
+  `MembershipOpened`: its event-store subscription (with its own checkpoint in
+  `shared/adapters/outbound/CheckpointStore.InMemory.ts`) calls the
+  `EmailGateway`, keyed by the event id so a retry never sends twice.
+  `useCases/policies/reportEmailBounce/` takes the email provider's webhook and
+  stages a bounce as a failure. Neither decides anything, so neither appends
+  events.
 - **Projection** — `listMemberships` (`useCases/queries/listMemberships/`)
   shows the read side: a `Projector` folds `MembershipEventV1`s into a
   `ListMembershipsProjection` stored in an in-memory `ProjectionStore`.

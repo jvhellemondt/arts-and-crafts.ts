@@ -21,7 +21,7 @@ Map the waste and pain points identified in the Value Stream to concrete softwar
 ### O1: Automated verification email resend
 **Eliminates:** W2 — manual resend for unverified members  
 **Trigger:** 48 hours after `MembershipOpened` or `EmailChanged` with no subsequent `EmailVerified`  
-**Implementation:** Time-based policy in Membership BC; re-emits `SendEmailVerificationMail` intent  
+**Implementation:** Time-based policy in Membership BC; sends the verification email again (`SendVerificationEmail`)  
 **Value:** High — directly reduces abandonment  
 **Complexity:** Low — new policy, no new aggregate changes  
 **Event sourcing fit:** Excellent — the event store makes "has EmailVerified occurred since MembershipOpened?" trivially queryable
@@ -40,17 +40,17 @@ Map the waste and pain points identified in the Value Stream to concrete softwar
 ### O3: Event-driven welcome email and registry listing
 **Eliminates:** W5, W6 — manual welcome email and registry data entry  
 **Trigger:** `MembershipActivated`  
-**Implementation:** Intents `SendWelcomeMail` and `ListMemberInRegistry` emitted in the `decide` function for `ActivateMembership`; fulfilled via outbox relays  
+**Implementation:** Policies `SendWelcomeMail` and `ListMemberInRegistry` react to `MembershipActivated`; `decide` for `ActivateMembership` only emits the event  
 **Value:** High — removes admin overhead and makes onboarding instant  
-**Complexity:** Low — the intent/outbox pattern is already modelled  
-**Event sourcing fit:** Excellent — the outbox pattern is a native part of the architecture
+**Complexity:** Low — the policy pattern is already modelled  
+**Event sourcing fit:** Excellent — a policy is an event-store subscription with its own checkpoint, a native part of the architecture
 
 ---
 
 ### O4: Automated renewal invoicing
 **Eliminates:** W7, W8 — late renewal reminders and manual invoice creation  
 **Trigger:** 30 days before subscription period end  
-**Implementation:** Time-based policy in Payments BC; emits `InvoiceRaised` and triggers `SendRenewalNotice` intent  
+**Implementation:** Time-based policy in Payments BC; emits `InvoiceRaised`; the `SendRenewalNotice` policy reacts to it  
 **Value:** High — directly reduces member lapse rate  
 **Complexity:** Medium — requires the Payments BC and its subscription aggregate to be built  
 **Event sourcing fit:** Good — the subscription period is stored as event data; the policy reads it for scheduling
@@ -79,7 +79,7 @@ Map the waste and pain points identified in the Value Stream to concrete softwar
 ### O7: CPD auto-reminder
 **Eliminates:** Unmodelled — members unaware of CPD requirement status  
 **Trigger:** `CPDPeriodEnding` (30 days before close) with no `CPDRequirementFulfilled`  
-**Implementation:** Time-based policy in CPD BC; emits `SendCPDReminderNotice` intent to Notifications BC  
+**Implementation:** Time-based policy in CPD BC; `SendCPDReminderNotice` hands the reminder to Notifications BC  
 **Value:** Medium — improves member engagement and reduces CPD failures  
 **Complexity:** Low — once CPD BC is built  
 **Event sourcing fit:** Good
