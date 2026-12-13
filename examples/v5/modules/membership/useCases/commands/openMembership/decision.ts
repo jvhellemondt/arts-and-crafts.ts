@@ -2,4 +2,4 @@ import type { MembershipOpenedV1 } from "@examples/modules/membership/core/event
 import type { Decision } from "@arts-and-crafts/v5/useCases/command/shapes";
 import type { MembershipAlreadyExists } from "./rejections/MembershipAlreadyExists.ts";
 
-export type OpenMembershipDecision = Decision<MembershipOpenedV1, never, MembershipAlreadyExists>;
+export type OpenMembershipDecision = Decision<MembershipOpenedV1, MembershipAlreadyExists>;

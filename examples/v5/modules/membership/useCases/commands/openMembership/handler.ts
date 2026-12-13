@@ -18,7 +18,6 @@ export class OpenMembershipHandler implements HandleCommand<
     private readonly writer: PersistDecision<
       OpenMembershipCommand,
       MembershipOpenedV1,
-      never,
       MembershipAlreadyExists,
       ResultAsync<void, GatewayFailure>
     >,

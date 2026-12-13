@@ -47,6 +47,5 @@ export function decideOpenMembership(
         ...sharedProps,
       },
     ],
-    intents: [],
   };
 }

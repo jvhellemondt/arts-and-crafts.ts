@@ -43,13 +43,12 @@ const rejection: TestRejection = {
   reason: "Test rejected",
 };
 
-const accepted = (event: TestDomainEvent): Decision<TestDomainEvent, never, TestRejection> => ({
+const accepted = (event: TestDomainEvent): Decision<TestDomainEvent, TestRejection> => ({
   accepted: true,
   events: [event],
-  intents: [],
 });
 
-const rejected: Decision<TestDomainEvent, never, TestRejection> = { accepted: false, rejection };
+const rejected: Decision<TestDomainEvent, TestRejection> = { accepted: false, rejection };
 
 describe("InMemoryDecisionWriter", () => {
   let datasource: InMemoryDatasource;
@@ -73,7 +72,7 @@ describe("InMemoryDecisionWriter", () => {
       },
     );
 
-  const expectFailure = async (decision: Decision<TestDomainEvent, never, TestRejection>) =>
+  const expectFailure = async (decision: Decision<TestDomainEvent, TestRejection>) =>
     (await writer.persist(decision, makeCommand())).match(
       () => {
         throw new Error("Expected Err, got Ok");

@@ -263,7 +263,7 @@ parseJsonBody(c).orElse((invalid) =>
 
 **Type:** Outbound adapter — decision writer
 
-**What it is.** `InMemoryDecisionWriter<TCommand, TEvent, TRejection>` drives an `InMemoryEventStore` and an `InMemoryOutbox` and implements the library's `PersistDecision<TCommand, TEvent, never, TRejection, TReturn>` capability (`never`: a decision carries no intents). `persist(decision, command)` branches on `decision.accepted`:
+**What it is.** `InMemoryDecisionWriter<TCommand, TEvent, TRejection>` drives an `InMemoryEventStore` and an `InMemoryOutbox` and implements the library's `PersistDecision<TCommand, TEvent, TRejection, TReturn>` capability. `persist(decision, command)` branches on `decision.accepted`:
 
 - **Accepted** — appends the decision's events to the event store. An append failure, a lost race on the consistency boundary included, comes back as a `GatewayFailure`.
 - **Rejected** — stages `decision.rejection` in the outbox, with the command's payload and its metadata with the command's id as `causationId`.
@@ -380,7 +380,7 @@ if (isFailure(result)) {
 
 **Type:** Type guard function
 
-**What it is.** Narrows a `Decision<TEvent, never, TRejection>` to `Rejected<TRejection>` by checking `!value.accepted`.
+**What it is.** Narrows a `Decision<TEvent, TRejection>` to `Rejected<TRejection>` by checking `!value.accepted`.
 
 ```ts
 const decision = decideOpenMembership(state, command);
@@ -579,7 +579,7 @@ case "MembershipOpened.v1":
 **Logic:**
 1. Check `MembershipDoesNotAlreadyExist` specification against `state`.
 2. If rejected, return `{ accepted: false, rejection: { kind: "rejection", code: "MEMBERSHIP_ALREADY_EXISTS", ... } }`.
-3. If accepted, return `{ accepted: true, events: [MembershipOpenedV1], intents: [] }`. Sending the verification email is not part of the decision — the `sendVerificationEmail` policy reacts to the event.
+3. If accepted, return `{ accepted: true, events: [MembershipOpenedV1] }`. Sending the verification email is not part of the decision — the `sendVerificationEmail` policy reacts to the event.
 
 Key detail: the `MembershipOpenedV1` event is given **two** concerns:
 
@@ -600,10 +600,10 @@ This enforces that the same email address cannot be registered twice — the `Em
 
 **Type:** Decision type alias
 
-**What it is.** A named alias for the polymorphic `Decision` type from the v5 library, parameterised with the concrete event and rejection types for this use case (`never` for intents: the decision has none):
+**What it is.** A named alias for the polymorphic `Decision` type from the v5 library, parameterised with the concrete event and rejection types for this use case:
 
 ```ts
-export type OpenMembershipDecision = Decision<MembershipOpenedV1, never, MembershipAlreadyExists>;
+export type OpenMembershipDecision = Decision<MembershipOpenedV1, MembershipAlreadyExists>;
 ```
 
 **Why to use it.** Naming the decision type makes function signatures and test assertions readable and refactoring safe.
@@ -664,7 +664,7 @@ load(membershipId: string, email: string): ResultAsync<DecisionState, GatewayFai
 
 **Type:** Command handler
 
-**What it is.** `OpenMembershipHandler` implements `HandleCommand<OpenMembershipCommand, ResultAsync<OpenMembershipDecision, GatewayFailure>>`. It orchestrates the full command processing flow as one neverthrow chain, taking a single `writer` (`PersistDecision<OpenMembershipCommand, MembershipOpenedV1, never, MembershipAlreadyExists, ResultAsync<void, GatewayFailure>>`) as its only persistence dependency:
+**What it is.** `OpenMembershipHandler` implements `HandleCommand<OpenMembershipCommand, ResultAsync<OpenMembershipDecision, GatewayFailure>>`. It orchestrates the full command processing flow as one neverthrow chain, taking a single `writer` (`PersistDecision<OpenMembershipCommand, MembershipOpenedV1, MembershipAlreadyExists, ResultAsync<void, GatewayFailure>>`) as its only persistence dependency:
 
 ```
 load state → decide → persist(decision, command) → return decision
@@ -930,7 +930,7 @@ async handle(query): Promise<MembershipSummary[] | GatewayFailure> {
 |---------|-----------------|
 | Zod value objects with `.brand<"T">()` | `core/domain/*.ts` |
 | Stream keys as concurrency fences | `decide.ts`, `repository.ts`, `createStreamKey.ts` |
-| `Decision<TEvent, never, TRejection>` discriminated union | `decide.ts`, `decision.ts`, `handler.ts` |
+| `Decision<TEvent, TRejection>` discriminated union | `decide.ts`, `decision.ts`, `handler.ts` |
 | `EvaluateCandidate` specifications | `specifications/*.ts` |
 | `GatewayFailure` returned instead of thrown | all handlers, repos, projectors |
 | Outbox for bad outcomes (rejection, failure, invalid) | `InMemoryOutbox`, `InMemoryDecisionWriter`, inbound adapters |

@@ -21,7 +21,6 @@ const accepted: Accepted<TestEvent> = {
       payload: { value: "test" },
     },
   ],
-  intents: [],
 };
 
 const rejected: Rejected<TestRejection> = {

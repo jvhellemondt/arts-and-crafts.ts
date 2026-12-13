@@ -16,7 +16,7 @@ export class InMemoryDecisionWriter<
   TRejection extends Rejection,
 >
   implements
-    PersistDecision<TCommand, TEvent, never, TRejection, ResultAsync<void, GatewayFailure>>,
+    PersistDecision<TCommand, TEvent, TRejection, ResultAsync<void, GatewayFailure>>,
     SimulateFaults
 {
   constructor(
@@ -43,7 +43,7 @@ export class InMemoryDecisionWriter<
   }
 
   persist(
-    decision: Decision<TEvent, never, TRejection>,
+    decision: Decision<TEvent, TRejection>,
     command: TCommand,
   ): ResultAsync<void, GatewayFailure> {
     if (!decision.accepted)
