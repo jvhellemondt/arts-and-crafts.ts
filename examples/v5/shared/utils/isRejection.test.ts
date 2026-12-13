@@ -1,13 +1,12 @@
 import type { Accepted, Rejected } from "@arts-and-crafts/v5/useCases/command/shapes";
-import type { DomainEvent, Intent, Rejection } from "@arts-and-crafts/v5/core/shapes";
+import type { DomainEvent, Rejection } from "@arts-and-crafts/v5/core/shapes";
 import { isRejection } from "./isRejection.ts";
 import { createStreamKey } from "./createStreamKey.ts";
 
 interface TestEvent extends DomainEvent<"TestEvent", { value: string }> {}
-interface TestIntent extends Intent<"TestIntent", { value: string }> {}
 interface TestRejection extends Rejection<"TEST_REJECTED"> {}
 
-const accepted: Accepted<TestEvent, TestIntent> = {
+const accepted: Accepted<TestEvent> = {
   accepted: true,
   events: [
     {

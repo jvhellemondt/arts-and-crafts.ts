@@ -1,18 +1,15 @@
 import { InMemoryEventStore } from "@examples/shared/adapters/outbound/EventStore.InMemory.ts";
-import { InMemoryOutbox } from "@examples/shared/adapters/outbound/Outbox.InMemory.ts";
+import {
+  InMemoryOutbox,
+  type OutboxRow,
+} from "@examples/shared/adapters/outbound/Outbox.InMemory.ts";
 import {
   InMemoryDatasource,
   OUTBOX_TABLE,
 } from "@examples/shared/adapters/outbound/InMemoryDatasource.ts";
-import { InMemoryTransactionalWriter } from "@examples/shared/adapters/outbound/TransactionalWriter.InMemory.ts";
-import { createStreamKey } from "@examples/shared/utils/createStreamKey.ts";
-import { ANCHOR_MEMBERSHIP } from "@examples/modules/membership/core/anchors.ts";
+import { InMemoryDecisionWriter } from "@examples/shared/adapters/outbound/DecisionWriter.InMemory.ts";
 import type { MembershipEventV1 } from "@examples/modules/membership/core/events/index.ts";
-import type { NotifyUserToVerifyEmailV1 } from "@examples/modules/membership/core/intents/v1/NotifyUserToVerifyEmail.ts";
-import type {
-  MembershipAlreadyExists,
-  OpenMembershipRejected,
-} from "./rejections/MembershipAlreadyExists.ts";
+import type { MembershipAlreadyExists } from "./rejections/MembershipAlreadyExists.ts";
 import {
   createOpenMembershipCommand,
   openMembershipCommandPayload,
@@ -22,7 +19,6 @@ import { OpenMembershipHandler } from "./handler.ts";
 import { randomUUID } from "node:crypto";
 import { OpenMembershipRepository } from "./repository.ts";
 import { v7 as uuidv7 } from "uuid";
-import type { OutboxEnvelope } from "@arts-and-crafts/v5/adapters/outbound/shapes";
 
 const command = createOpenMembershipCommand(
   openMembershipCommandPayload.parse({
@@ -36,13 +32,11 @@ const command = createOpenMembershipCommand(
 describe("OpenMembershipHandler", () => {
   let datasource: InMemoryDatasource;
   let eventStore: InMemoryEventStore<MembershipEventV1>;
-  let outbox: InMemoryOutbox<NotifyUserToVerifyEmailV1, OpenMembershipRejected>;
-  let writer: InMemoryTransactionalWriter<
+  let outbox: InMemoryOutbox;
+  let writer: InMemoryDecisionWriter<
     OpenMembershipCommand,
     MembershipEventV1,
-    NotifyUserToVerifyEmailV1,
-    MembershipAlreadyExists,
-    OpenMembershipRejected
+    MembershipAlreadyExists
   >;
   let repository: OpenMembershipRepository;
   let handler: OpenMembershipHandler;
@@ -50,8 +44,8 @@ describe("OpenMembershipHandler", () => {
   beforeEach(() => {
     datasource = new InMemoryDatasource();
     eventStore = new InMemoryEventStore<MembershipEventV1>(datasource);
-    outbox = new InMemoryOutbox<NotifyUserToVerifyEmailV1, OpenMembershipRejected>(datasource);
-    writer = new InMemoryTransactionalWriter(eventStore, outbox, datasource);
+    outbox = new InMemoryOutbox(datasource);
+    writer = new InMemoryDecisionWriter(eventStore, outbox);
     repository = new OpenMembershipRepository(eventStore);
     handler = new OpenMembershipHandler(repository, writer);
   });
@@ -86,33 +80,25 @@ describe("OpenMembershipHandler", () => {
     });
   });
 
-  it("stages an OpenMembershipRejected notification when the membership already exists", async () => {
+  it("stages the rejection when the membership already exists", async () => {
     await handler.handle(command);
     await handler.handle(command);
 
-    const rows = (
-      await datasource.read<OutboxEnvelope<OpenMembershipRejected>>(OUTBOX_TABLE)
-    ).match(
+    const rows = (await datasource.read<OutboxRow>(OUTBOX_TABLE)).match(
       (rows) => rows,
       (failure) => {
         throw new Error(`Expected Ok, got Err: ${JSON.stringify(failure)}`);
       },
     );
-    const notification = rows.find((row) => row.entry.kind === "notification");
 
-    expect(notification).toMatchObject({
-      status: "pending",
-      entry: {
-        kind: "notification",
-        type: "OpenMembershipRejected",
-        payload: { name: "Jane Doe", email: "jane@example.com" },
-        commandId: command.id,
-        commandType: command.type,
-        details: {
-          kind: "rejection",
-          code: "MEMBERSHIP_ALREADY_EXISTS",
-          reason: "Membership already exists",
-        },
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      payload: { name: "Jane Doe", email: "jane@example.com" },
+      metadata: { causationId: command.id },
+      outcome: {
+        kind: "rejection",
+        code: "MEMBERSHIP_ALREADY_EXISTS",
+        reason: "Membership already exists",
       },
     });
   });
@@ -128,15 +114,15 @@ describe("OpenMembershipHandler", () => {
     expect(failure).toMatchObject({ code: "GATEWAY_FAILURE", gateway: "InMemoryEventStore" });
   });
 
-  it("returns a GatewayFailure when the outbox is offline (fails at the atomic write)", async () => {
+  it("opens the membership while the outbox is offline, since an accepted decision stages nothing", async () => {
     outbox.simulate("offline");
-    const failure = (await handler.handle(command)).match(
-      (decision) => {
-        throw new Error(`Expected Err, got Ok: ${JSON.stringify(decision)}`);
+    const decision = (await handler.handle(command)).match(
+      (decision) => decision,
+      (failure) => {
+        throw new Error(`Expected Ok, got Err: ${JSON.stringify(failure)}`);
       },
-      (failure) => failure,
     );
-    expect(failure).toMatchObject({ code: "GATEWAY_FAILURE", gateway: "InMemoryIntentOutbox" });
+    expect(decision.accepted).toBe(true);
   });
 
   it("returns a GatewayFailure when the outbox is offline and the command is rejected", async () => {
@@ -149,30 +135,6 @@ describe("OpenMembershipHandler", () => {
       },
       (failure) => failure,
     );
-    expect(failure).toMatchObject({ code: "GATEWAY_FAILURE", gateway: "InMemoryIntentOutbox" });
-  });
-
-  it("persists neither the event nor the intent when the outbox side is offline (atomic rollback)", async () => {
-    outbox.simulate("offline");
-    await handler.handle(command);
-    outbox.restore();
-
-    const stored = (
-      await eventStore.load([createStreamKey(ANCHOR_MEMBERSHIP, command.payload.membershipId)])
-    ).match(
-      ({ events }) => events,
-      (failure) => {
-        throw new Error(`Expected Ok, got Err: ${JSON.stringify(failure)}`);
-      },
-    );
-    expect(stored).toEqual([]);
-
-    const pending = (await outbox.loadPending()).match(
-      (pending) => pending,
-      (failure) => {
-        throw new Error(`Expected Ok, got Err: ${JSON.stringify(failure)}`);
-      },
-    );
-    expect(pending).toEqual([]);
+    expect(failure).toMatchObject({ code: "GATEWAY_FAILURE", gateway: "InMemoryOutbox" });
   });
 });

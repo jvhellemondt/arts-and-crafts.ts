@@ -6,6 +6,7 @@ const makeMessage = (overrides: Partial<EmailMessage> = {}): EmailMessage => ({
   subject: "Verify your email",
   body: "Hi Jane, click to verify.",
   idempotencyKey: "01HXX-IDEMP-KEY",
+  tags: { useCase: "SendVerificationEmail", correlationId: "01HXX-CORRELATION" },
   ...overrides,
 });
 
@@ -16,47 +17,59 @@ describe("InMemoryEmailGateway", () => {
     gateway = new InMemoryEmailGateway();
   });
 
-  it("should be defined", () => {
-    expect(InMemoryEmailGateway).toBeDefined();
-  });
-
-  it("should construct with an empty sent buffer", () => {
+  it("starts with nothing sent", () => {
     expect(gateway.sent).toEqual([]);
   });
 
-  it("should append the message to the sent buffer on send", async () => {
+  it("records the message it sends", async () => {
     const message = makeMessage();
-    await gateway.send(message);
+
+    const result = await gateway.send(message);
+
+    expect(result.isOk()).toBe(true);
     expect(gateway.sent).toEqual([message]);
   });
 
-  describe("simulating offline fault", () => {
+  it("sends a message once per idempotency key", async () => {
+    await gateway.send(makeMessage());
+    await gateway.send(makeMessage({ body: "a retry" }));
+    await gateway.send(makeMessage({ idempotencyKey: "01HXX-OTHER-KEY" }));
+
+    expect(gateway.sent.map((message) => message.idempotencyKey)).toEqual([
+      "01HXX-IDEMP-KEY",
+      "01HXX-OTHER-KEY",
+    ]);
+  });
+
+  describe("when offline", () => {
     beforeEach(() => {
       gateway.simulate("offline");
     });
 
-    it("should expose isSimulating as true", () => {
+    it("reports the fault it is simulating", () => {
       expect(gateway.isSimulating).toBe(true);
-    });
-
-    it("should expose the active fault", () => {
       expect(gateway.activeFault).toBe("offline");
     });
 
-    it("should throw when send is called", async () => {
-      await expect(gateway.send(makeMessage())).rejects.toThrow("EmailGateway is offline");
-    });
+    it("returns a GatewayFailure and sends nothing", async () => {
+      const failure = (await gateway.send(makeMessage())).match(
+        () => {
+          throw new Error("Expected Err, got Ok");
+        },
+        (failure) => failure,
+      );
 
-    it("should not record any message when offline", async () => {
-      await expect(gateway.send(makeMessage())).rejects.toThrow();
+      expect(failure).toMatchObject({ code: "GATEWAY_FAILURE", gateway: "InMemoryEmailGateway" });
       expect(gateway.sent).toEqual([]);
     });
 
-    it("should restore to online state", async () => {
+    it("sends again once restored", async () => {
       gateway.restore();
+
+      await gateway.send(makeMessage());
+
       expect(gateway.isSimulating).toBe(false);
       expect(gateway.activeFault).toBeUndefined();
-      await gateway.send(makeMessage());
       expect(gateway.sent).toHaveLength(1);
     });
   });

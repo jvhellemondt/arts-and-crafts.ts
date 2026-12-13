@@ -16,9 +16,12 @@ import type {
 import type { Metadata } from "@arts-and-crafts/v5/core/shapes";
 import type { MembershipEventV1 } from "@examples/modules/membership/core/events/index.ts";
 import type { MembershipOpenedV1 } from "@examples/modules/membership/core/events/v1/MembershipOpenedV1.ts";
-import type { NotifyUserToVerifyEmailV1 } from "@examples/modules/membership/core/intents/v1/NotifyUserToVerifyEmail.ts";
 import type { MembershipAlreadyExists } from "../../rejections/MembershipAlreadyExists.ts";
-import { ResultAsync } from "neverthrow";
+import { ResultAsync, errAsync, okAsync } from "neverthrow";
+import type {
+  OutcomeOutbox,
+  StagedOutcome,
+} from "@examples/shared/adapters/outbound/OutcomeOutbox.ts";
 import { OpenMembershipHandler } from "../../handler.ts";
 import { OpenMembershipRepository } from "../../repository.ts";
 import { toOpenMembershipCommand, type OpenMembershipCommand } from "../../command.ts";
@@ -32,26 +35,36 @@ export function createOpenMembershipHonoHandler(
   writer: PersistDecision<
     OpenMembershipCommand,
     MembershipOpenedV1,
-    NotifyUserToVerifyEmailV1,
+    never,
     MembershipAlreadyExists,
     ResultAsync<void, GatewayFailure>
   >,
+  outbox: OutcomeOutbox,
 ) {
   const repository = new OpenMembershipRepository(eventStore);
   const handler = new OpenMembershipHandler(repository, writer);
 
   return (c: Context) => {
-    return ResultAsync.combine([
-      parseJsonBody(c).andThen(parseSchema(openMembershipSchema)),
-      correlationIdFromHeaders()(c),
-      causationIdFromHeaders()(c),
-    ])
-      .map(([payload, ...metadata]) => ({
-        payload,
-        metadata: metadata.reduce((acc, value) => Object.assign(acc, value), {}) as Metadata,
-      }))
-      .map(toOpenMembershipCommand)
-      .andThen((command) => handler.handle(command))
+    return ResultAsync.combine([correlationIdFromHeaders()(c), causationIdFromHeaders()(c)])
+      .map((parts): Metadata => Object.assign({}, ...parts))
+      .andThen((metadata) => {
+        const staged =
+          (payload: unknown) =>
+          <TOutcome extends StagedOutcome>(outcome: TOutcome) =>
+            outbox
+              .stage(outcome, { payload, metadata })
+              .orElse(() => okAsync(undefined))
+              .andThen(() => errAsync(outcome));
+
+        return parseJsonBody(c)
+          .orElse(staged(null))
+          .andThen((body) =>
+            parseSchema(openMembershipSchema)(body)
+              .map((payload) => toOpenMembershipCommand({ payload, metadata }))
+              .andThen((command) => handler.handle(command))
+              .orElse(staged(body)),
+          );
+      })
       .match(
         (decision) =>
           decision.accepted

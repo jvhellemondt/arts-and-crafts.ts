@@ -47,17 +47,6 @@ export function decideOpenMembership(
         ...sharedProps,
       },
     ],
-    intents: [
-      {
-        kind: "intent",
-        type: "NotifyUserToVerifyEmail.v1",
-        payload: {
-          name: command.payload.name,
-          email: command.payload.email,
-        },
-        id: uuidv7(),
-        ...sharedProps,
-      },
-    ],
+    intents: [],
   };
 }

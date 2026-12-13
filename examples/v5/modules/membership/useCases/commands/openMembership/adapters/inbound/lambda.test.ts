@@ -1,67 +1,112 @@
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import { InMemoryEventStore } from "@examples/shared/adapters/outbound/EventStore.InMemory.ts";
-import { InMemoryOutbox } from "@examples/shared/adapters/outbound/Outbox.InMemory.ts";
-import { InMemoryDatasource } from "@examples/shared/adapters/outbound/InMemoryDatasource.ts";
-import { InMemoryTransactionalWriter } from "@examples/shared/adapters/outbound/TransactionalWriter.InMemory.ts";
+import {
+  InMemoryOutbox,
+  type OutboxRow,
+} from "@examples/shared/adapters/outbound/Outbox.InMemory.ts";
+import {
+  InMemoryDatasource,
+  OUTBOX_TABLE,
+} from "@examples/shared/adapters/outbound/InMemoryDatasource.ts";
+import { InMemoryDecisionWriter } from "@examples/shared/adapters/outbound/DecisionWriter.InMemory.ts";
 import type { MembershipEventV1 } from "@examples/modules/membership/core/events/index.ts";
-import type { NotifyUserToVerifyEmailV1 } from "@examples/modules/membership/core/intents/v1/NotifyUserToVerifyEmail.ts";
-import type { OpenMembershipRejected } from "../../rejections/MembershipAlreadyExists.ts";
 import { createOpenMembershipLambdaHandler } from "./lambda.ts";
 
 const VALID_PAYLOAD = { name: "Alice", email: "alice@example.com" };
 
 function buildEvent(body: unknown): APIGatewayProxyEventV2 {
   return {
-    headers: {},
+    headers: { "x-correlation-id": "correlation-1" },
     body: body === undefined ? undefined : JSON.stringify(body),
   } as unknown as APIGatewayProxyEventV2;
 }
 
 describe("createOpenMembershipLambdaHandler", () => {
+  let datasource: InMemoryDatasource;
   let eventStore: InMemoryEventStore<MembershipEventV1>;
-  let outbox: InMemoryOutbox<NotifyUserToVerifyEmailV1, OpenMembershipRejected>;
+  let outbox: InMemoryOutbox;
   let invoke: ReturnType<typeof createOpenMembershipLambdaHandler>;
 
+  const staged = async () =>
+    (await datasource.read<OutboxRow>(OUTBOX_TABLE)).match(
+      (rows) => rows,
+      (failure) => {
+        throw new Error(`Expected Ok, got Err: ${JSON.stringify(failure)}`);
+      },
+    );
+
   beforeEach(() => {
-    const datasource = new InMemoryDatasource();
+    datasource = new InMemoryDatasource();
     eventStore = new InMemoryEventStore<MembershipEventV1>(datasource);
-    outbox = new InMemoryOutbox<NotifyUserToVerifyEmailV1, OpenMembershipRejected>(datasource);
-    const writer = new InMemoryTransactionalWriter(eventStore, outbox, datasource);
-    invoke = createOpenMembershipLambdaHandler(eventStore, writer);
+    outbox = new InMemoryOutbox(datasource);
+    const writer = new InMemoryDecisionWriter(eventStore, outbox);
+    invoke = createOpenMembershipLambdaHandler(eventStore, writer, outbox);
   });
 
-  it("returns 202 with the new membership id on success", async () => {
+  it("returns 202 with the new membership id on success, staging nothing", async () => {
     const res = await invoke(buildEvent(VALID_PAYLOAD));
     expect(res.statusCode).toBe(202);
     const body = JSON.parse(res.body as string);
     expect(body.accepted).toBe(true);
     expect(typeof body.id).toBe("string");
+    expect(await staged()).toEqual([]);
   });
 
-  it("returns 409 when a membership with the same email already exists", async () => {
+  it("returns 409 when a membership with the same email already exists, staging the rejection", async () => {
     await invoke(buildEvent(VALID_PAYLOAD));
     const res = await invoke(buildEvent(VALID_PAYLOAD));
     expect(res.statusCode).toBe(409);
     expect(JSON.parse(res.body as string)).toMatchObject({ code: "MEMBERSHIP_ALREADY_EXISTS" });
+    expect(await staged()).toEqual([
+      expect.objectContaining({
+        outcome: expect.objectContaining({ kind: "rejection" }),
+      }),
+    ]);
   });
 
-  it("returns 400 when the payload fails schema validation", async () => {
-    const res = await invoke(buildEvent({ name: "Alice", email: "not-an-email" }));
+  it("returns 400 when the payload fails schema validation, staging it with the body", async () => {
+    const body = { name: "Alice", email: "not-an-email" };
+    const res = await invoke(buildEvent(body));
     expect(res.statusCode).toBe(400);
     expect(JSON.parse(res.body as string)).toMatchObject({ code: "PARSE_FAILED" });
+    expect(await staged()).toEqual([
+      expect.objectContaining({
+        outcome: expect.objectContaining({ kind: "invalid" }),
+        payload: body,
+        metadata: expect.objectContaining({ correlationId: "correlation-1" }),
+      }),
+    ]);
   });
 
-  it("returns 400 when the body is absent", async () => {
+  it("returns 400 when the body is absent, staging it without a payload", async () => {
     const res = await invoke(buildEvent(undefined));
     expect(res.statusCode).toBe(400);
     expect(JSON.parse(res.body as string)).toMatchObject({ code: "NO_BODY" });
+    expect(await staged()).toEqual([
+      expect.objectContaining({
+        outcome: expect.objectContaining({ kind: "invalid" }),
+        payload: null,
+      }),
+    ]);
   });
 
-  it("returns 503 when the event store is offline", async () => {
+  it("returns 503 when the event store is offline, staging the failure", async () => {
     eventStore.simulate("offline");
     const res = await invoke(buildEvent(VALID_PAYLOAD));
     expect(res.statusCode).toBe(503);
     expect(JSON.parse(res.body as string)).toMatchObject({ code: "GATEWAY_FAILURE" });
+    expect(await staged()).toEqual([
+      expect.objectContaining({
+        outcome: expect.objectContaining({ kind: "failure" }),
+        payload: VALID_PAYLOAD,
+      }),
+    ]);
+  });
+
+  it("still returns 400 when the outbox cannot stage the invalid outcome", async () => {
+    outbox.simulate("offline");
+    const res = await invoke(buildEvent({ name: "Alice" }));
+    expect(res.statusCode).toBe(400);
   });
 
   it("defaults the metadata when the event carries no headers", async () => {

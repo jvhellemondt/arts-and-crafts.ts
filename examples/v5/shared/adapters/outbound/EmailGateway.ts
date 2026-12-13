@@ -2,16 +2,24 @@ import type {
   FaultSimulationMode,
   SimulateFaults,
 } from "@arts-and-crafts/v5/adapters/outbound/capabilities";
+import type { GatewayFailure } from "@arts-and-crafts/v5/adapters/outbound/shapes";
+import { type ResultAsync, errAsync, okAsync } from "neverthrow";
+
+export type EmailTags = {
+  readonly useCase: string;
+  readonly correlationId: string;
+};
 
 export type EmailMessage = {
-  to: string;
-  subject: string;
-  body: string;
-  idempotencyKey: string;
+  readonly to: string;
+  readonly subject: string;
+  readonly body: string;
+  readonly idempotencyKey: string;
+  readonly tags: EmailTags;
 };
 
 export interface EmailGateway {
-  send(message: EmailMessage): Promise<void>;
+  send(message: EmailMessage): ResultAsync<void, GatewayFailure>;
 }
 
 export class InMemoryEmailGateway implements EmailGateway, SimulateFaults {
@@ -35,10 +43,17 @@ export class InMemoryEmailGateway implements EmailGateway, SimulateFaults {
     return this.simulation;
   }
 
-  async send(message: EmailMessage): Promise<void> {
-    if (this.activeFault === "offline") {
-      throw new Error("EmailGateway is offline");
-    }
-    this.sent.push(message);
+  send(message: EmailMessage): ResultAsync<void, GatewayFailure> {
+    if (this.activeFault === "offline")
+      return errAsync({
+        kind: "failure",
+        code: "GATEWAY_FAILURE",
+        gateway: "InMemoryEmailGateway",
+        reason: "The EmailGateway has been set to offline mode",
+      });
+
+    if (!this.sent.some((sent) => sent.idempotencyKey === message.idempotencyKey))
+      this.sent.push(message);
+    return okAsync(undefined);
   }
 }

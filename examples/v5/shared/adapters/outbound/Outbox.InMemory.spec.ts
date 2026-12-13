@@ -1,276 +1,105 @@
-import { InMemoryOutbox } from "./Outbox.InMemory.ts";
+import type { OutcomeContext } from "@arts-and-crafts/v5/adapters/outbound/shapes";
+import type { Invalid } from "@arts-and-crafts/v5/core/shapes";
+import { InMemoryOutbox, type OutboxRow } from "./Outbox.InMemory.ts";
 import { InMemoryDatasource, OUTBOX_TABLE } from "./InMemoryDatasource.ts";
-import type { Intent } from "@arts-and-crafts/v5/core/shapes";
-import type { Notification, OutboxEnvelope } from "@arts-and-crafts/v5/adapters/outbound/shapes";
 import { randomUUID } from "node:crypto";
-import { OPEN_MEMBERSHIP } from "@examples/modules/membership/useCases/commands/openMembership/command.ts";
 
-interface TestIntent extends Intent<"NotifyUser", { channel: "email" | "push" }> {}
-interface TestNotification extends Notification<
-  "MembershipOpeningRejected",
-  object,
-  "MembershipOpeningRejected"
-> {}
-
-const makeIntent = (channel: "email" | "push"): TestIntent => ({
-  kind: "intent",
-  type: "NotifyUser",
-  commandId: randomUUID(),
-  commandType: OPEN_MEMBERSHIP,
-  payload: { channel },
-  timestamp: Date.now(),
-  metadata: { correlationId: randomUUID(), causationId: randomUUID() },
-  id: randomUUID(),
+const makeInvalid = (code: string): Invalid => ({
+  kind: "invalid",
+  code,
+  reason: "The candidate did not match the schema",
 });
 
-const makeNotification = (reason: string): TestNotification => ({
-  kind: "notification",
-  type: "MembershipOpeningRejected",
-  payload: { reason },
-  timestamp: Date.now(),
+const context: OutcomeContext = {
+  payload: null,
   metadata: { correlationId: randomUUID(), causationId: randomUUID() },
-  id: randomUUID(),
-  details: {
-    kind: "rejection",
-    code: "MembershipOpeningRejected",
-    reason: "Invalid",
-  },
-  commandType: OPEN_MEMBERSHIP,
-  commandId: randomUUID(),
-});
+};
 
-describe("InMemoryIntentOutbox", () => {
+describe("InMemoryOutbox", () => {
   let datasource: InMemoryDatasource;
-  let outbox: InMemoryOutbox<TestIntent, TestNotification>;
+  let outbox: InMemoryOutbox;
 
-  const intentFixture: TestIntent[] = [makeIntent("email"), makeIntent("push"), makeIntent("push")];
-  const notificationFixture: TestNotification[] = [
-    makeNotification("already exists"),
-    makeNotification("invalid email"),
-  ];
+  const readTable = async () =>
+    (await datasource.read<OutboxRow>(OUTBOX_TABLE)).match(
+      (rows) => rows,
+      (failure) => {
+        throw new Error(`Expected Ok, got Err: ${JSON.stringify(failure)}`);
+      },
+    );
 
   beforeEach(() => {
     datasource = new InMemoryDatasource();
-    outbox = new InMemoryOutbox<TestIntent, TestNotification>(datasource);
+    outbox = new InMemoryOutbox(datasource);
   });
 
-  const readTable = async <TRow>() => (await datasource.read<TRow>(OUTBOX_TABLE))._unsafeUnwrap();
+  it("stages an outcome with its context as a row", async () => {
+    const outcome = makeInvalid("PARSE_FAILED");
 
-  it("should be defined", () => {
-    expect(InMemoryOutbox).toBeDefined();
+    await outbox.stage(outcome, context);
+
+    expect(await readTable()).toEqual([
+      {
+        id: expect.any(String),
+        stagedAt: expect.any(Number),
+        outcome,
+        ...context,
+      },
+    ]);
   });
 
-  it("should construct without arguments", () => {
-    expect(new InMemoryOutbox()).toBeDefined();
+  it("gives every staged row its own id", async () => {
+    await outbox.stage(makeInvalid("PARSE_FAILED"), context);
+    await outbox.stage(makeInvalid("PARSE_FAILED"), context);
+
+    const [first, second] = await readTable();
+    expect(first?.id).not.toBe(second?.id);
   });
 
-  it("should use the table if it were already created", async () => {
-    const existing: OutboxEnvelope<TestIntent> = {
-      status: "pending",
-      stagedAt: Date.now(),
-      attemptCount: 0,
-      entry: makeIntent("email"),
-    };
-    await datasource.write(OUTBOX_TABLE, [existing]);
-    outbox = new InMemoryOutbox<TestIntent, TestNotification>(datasource);
+  it("appends to what the datasource already holds", async () => {
+    await outbox.stage(makeInvalid("PARSE_FAILED"), context);
+    await outbox.stage(makeInvalid("NO_BODY"), context);
 
-    await outbox.stage(intentFixture);
-
-    expect(await readTable()).toHaveLength(intentFixture.length + 1);
+    expect((await readTable()).map((row) => row.outcome.code)).toEqual(["PARSE_FAILED", "NO_BODY"]);
   });
 
-  describe("staging intents", () => {
-    it("should stage intents as pending envelopes", async () => {
-      await outbox.stage(intentFixture);
+  it("works without a datasource of its own being passed in", async () => {
+    const standalone = new InMemoryOutbox();
 
-      const rows = await readTable<OutboxEnvelope<TestIntent>>();
-      expect(rows).toHaveLength(intentFixture.length);
-      expect(rows.every((r) => r.status === "pending")).toBe(true);
-      expect(rows.map((r) => r.entry)).toEqual(intentFixture);
-    });
+    const result = await standalone.stage(makeInvalid("PARSE_FAILED"), context);
 
-    it("should stage intents with attemptCount of 0 and no dispatched/failed metadata", async () => {
-      await outbox.stage(intentFixture);
-
-      const rows = await readTable<OutboxEnvelope<TestIntent>>();
-      expect(rows.every((r) => r.attemptCount === 0)).toBe(true);
-      expect(rows.every((r) => r.dispatchedAt === undefined)).toBe(true);
-      expect(rows.every((r) => r.failedAt === undefined)).toBe(true);
-      expect(rows.every((r) => r.lastError === undefined)).toBe(true);
-    });
+    expect(result.isOk()).toBe(true);
   });
 
-  describe("staging notifications", () => {
-    it("should stage notifications as pending envelopes", async () => {
-      await outbox.stage(notificationFixture);
-
-      const rows = await readTable<OutboxEnvelope<TestNotification>>();
-      expect(rows).toHaveLength(notificationFixture.length);
-      expect(rows.every((r) => r.status === "pending")).toBe(true);
-      expect(rows.map((r) => r.entry)).toEqual(notificationFixture);
-    });
-
-    it("should stage intents and notifications to the same table", async () => {
-      await outbox.stage(intentFixture);
-      await outbox.stage(notificationFixture);
-
-      expect(await readTable()).toHaveLength(intentFixture.length + notificationFixture.length);
-    });
-  });
-
-  describe("simulating offline fault", () => {
+  describe("when offline", () => {
     beforeEach(() => {
       outbox.simulate("offline");
     });
 
-    it("should expose isSimulating as true", () => {
+    it("reports the fault it is simulating", () => {
       expect(outbox.isSimulating).toBe(true);
+      expect(outbox.activeFault).toBe("offline");
     });
 
-    it("should return a GatewayFailure when staging intents", async () => {
-      const result = (await outbox.stage(intentFixture))._unsafeUnwrapErr();
-      expect(result).toMatchObject({ code: "GATEWAY_FAILURE" });
-    });
+    it("returns a GatewayFailure and stages nothing", async () => {
+      const failure = (await outbox.stage(makeInvalid("PARSE_FAILED"), context)).match(
+        () => {
+          throw new Error("Expected Err, got Ok");
+        },
+        (failure) => failure,
+      );
 
-    it("should return a GatewayFailure when staging notifications", async () => {
-      const result = (await outbox.stage(notificationFixture))._unsafeUnwrapErr();
-      expect(result).toMatchObject({ code: "GATEWAY_FAILURE" });
-    });
-
-    it("should not stage any entries while offline", async () => {
-      await outbox.stage(intentFixture);
-      await outbox.stage(notificationFixture);
-
+      expect(failure).toMatchObject({ code: "GATEWAY_FAILURE", gateway: "InMemoryOutbox" });
       expect(await readTable()).toEqual([]);
     });
 
-    it("should restore to online state", async () => {
+    it("stages again once restored", async () => {
       outbox.restore();
 
+      await outbox.stage(makeInvalid("PARSE_FAILED"), context);
+
       expect(outbox.isSimulating).toBe(false);
-      await outbox.stage(intentFixture);
-      expect(await readTable()).toHaveLength(intentFixture.length);
-    });
-  });
-
-  describe("loadPending", () => {
-    it("should return an empty array when nothing is staged", async () => {
-      const result = (await outbox.loadPending())._unsafeUnwrap();
-      expect(result).toEqual([]);
-    });
-
-    it("should return only pending intent envelopes", async () => {
-      await outbox.stage(intentFixture);
-      await outbox.stage(notificationFixture);
-
-      const envelopes = (await outbox.loadPending())._unsafeUnwrap();
-
-      expect(Array.isArray(envelopes)).toBe(true);
-      expect(envelopes).toHaveLength(intentFixture.length);
-      expect(envelopes.every((e) => e.entry.kind === "intent")).toBe(true);
-      expect(envelopes.every((e) => e.status === "pending")).toBe(true);
-    });
-
-    it("should exclude dispatched and failed envelopes", async () => {
-      await outbox.stage(intentFixture);
-      const [first, second] = intentFixture;
-      await outbox.markDispatched(first.id);
-      await outbox.markFailed(second.id, "transient");
-
-      const result = (await outbox.loadPending())._unsafeUnwrap();
-
-      expect(result).toHaveLength(intentFixture.length - 2);
-      expect(result.every((e) => e.entry.id !== first.id)).toBe(true);
-      expect(result.every((e) => e.entry.id !== second.id)).toBe(true);
-    });
-
-    it("should honor the limit argument", async () => {
-      await outbox.stage(intentFixture);
-      const result = (await outbox.loadPending(2))._unsafeUnwrap();
-      expect(result).toHaveLength(2);
-    });
-
-    it("should return a GatewayFailure when offline", async () => {
-      outbox.simulate("offline");
-      const result = (await outbox.loadPending())._unsafeUnwrapErr();
-      expect(result).toMatchObject({ code: "GATEWAY_FAILURE", gateway: "InMemoryIntentOutbox" });
-    });
-  });
-
-  describe("markDispatched", () => {
-    it("should transition a pending envelope to dispatched with a timestamp", async () => {
-      await outbox.stage(intentFixture);
-      const target = intentFixture[0];
-
-      const before = Date.now();
-      const result = await outbox.markDispatched(target.id);
-
-      expect(result.isOk()).toBe(true);
-      const rows = await readTable<OutboxEnvelope<TestIntent>>();
-      const row = rows.find((r) => r.entry.id === target.id);
-      expect(row?.status).toBe("dispatched");
-      expect(row?.dispatchedAt).toBeGreaterThanOrEqual(before);
-    });
-
-    it("should return a GatewayFailure for an unknown id", async () => {
-      const result = (await outbox.markDispatched("does-not-exist"))._unsafeUnwrapErr();
-      expect(result).toMatchObject({
-        code: "GATEWAY_FAILURE",
-        gateway: "InMemoryIntentOutbox",
-        reason: expect.stringContaining("does-not-exist"),
-      });
-    });
-
-    it("should return a GatewayFailure when offline", async () => {
-      outbox.simulate("offline");
-      const result = (await outbox.markDispatched("any-id"))._unsafeUnwrapErr();
-      expect(result).toMatchObject({ code: "GATEWAY_FAILURE", gateway: "InMemoryIntentOutbox" });
-    });
-  });
-
-  describe("markFailed", () => {
-    it("should mark an envelope failed and record reason, failedAt, and incremented attemptCount", async () => {
-      await outbox.stage(intentFixture);
-      const target = intentFixture[0];
-
-      const before = Date.now();
-      const result = await outbox.markFailed(target.id, "smtp down");
-
-      expect(result.isOk()).toBe(true);
-      const rows = await readTable<OutboxEnvelope<TestIntent>>();
-      const row = rows.find((r) => r.entry.id === target.id);
-      expect(row?.status).toBe("failed");
-      expect(row?.lastError).toBe("smtp down");
-      expect(row?.failedAt).toBeGreaterThanOrEqual(before);
-      expect(row?.attemptCount).toBe(1);
-    });
-
-    it("should accumulate attemptCount across repeated failures", async () => {
-      await outbox.stage(intentFixture);
-      const target = intentFixture[0];
-
-      await outbox.markFailed(target.id, "first");
-      await outbox.markFailed(target.id, "second");
-
-      const rows = await readTable<OutboxEnvelope<TestIntent>>();
-      const row = rows.find((r) => r.entry.id === target.id);
-      expect(row?.attemptCount).toBe(2);
-      expect(row?.lastError).toBe("second");
-    });
-
-    it("should return a GatewayFailure for an unknown id", async () => {
-      const result = (await outbox.markFailed("does-not-exist", "nope"))._unsafeUnwrapErr();
-      expect(result).toMatchObject({
-        code: "GATEWAY_FAILURE",
-        gateway: "InMemoryIntentOutbox",
-        reason: expect.stringContaining("does-not-exist"),
-      });
-    });
-
-    it("should return a GatewayFailure when offline", async () => {
-      outbox.simulate("offline");
-      const result = (await outbox.markFailed("any-id", "nope"))._unsafeUnwrapErr();
-      expect(result).toMatchObject({ code: "GATEWAY_FAILURE", gateway: "InMemoryIntentOutbox" });
+      expect(outbox.activeFault).toBeUndefined();
+      expect(await readTable()).toHaveLength(1);
     });
   });
 });

@@ -4,7 +4,6 @@ import type { PersistDecision } from "@arts-and-crafts/v5/adapters/outbound/capa
 import type { OpenMembershipCommand } from "./command.ts";
 import { decideOpenMembership } from "./decide.ts";
 import type { MembershipOpenedV1 } from "@examples/modules/membership/core/events/v1/MembershipOpenedV1.ts";
-import type { NotifyUserToVerifyEmailV1 } from "@examples/modules/membership/core/intents/v1/NotifyUserToVerifyEmail.ts";
 import type { OpenMembershipRepository } from "./repository.ts";
 import type { OpenMembershipDecision } from "./decision.ts";
 import type { MembershipAlreadyExists } from "./rejections/MembershipAlreadyExists.ts";
@@ -19,7 +18,7 @@ export class OpenMembershipHandler implements HandleCommand<
     private readonly writer: PersistDecision<
       OpenMembershipCommand,
       MembershipOpenedV1,
-      NotifyUserToVerifyEmailV1,
+      never,
       MembershipAlreadyExists,
       ResultAsync<void, GatewayFailure>
     >,
