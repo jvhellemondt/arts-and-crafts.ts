@@ -9,12 +9,6 @@ describe("MetadataSchema", () => {
     expect(MetadataSchema.safeParse(rest).success).toBe(false);
   });
 
-  it.each([undefined, null])("accepts %s for the optional fields", (value) => {
-    const parsed = MetadataSchema.parse({ ...metadata, tenantId: value, actorId: value });
-
-    expect(parsed).toEqual({ ...metadata, tenantId: value, actorId: value });
-  });
-
   it("strips keys it does not declare, so domain provenance stays off the wire", () => {
     const parsed = MetadataSchema.parse({ ...metadata, commandId: "command-1" });
 

@@ -19,7 +19,6 @@ Both describe the event **as it is published**, not as it is held in memory:
 | ------------------- | -------------------------------- | ------------------------------------------------ |
 | `timestamp`         | epoch milliseconds (`number`)    | ISO-8601 string (`z.iso.datetime()`)             |
 | `kind`              | `'integration'`                  | `z.literal('integration')`                       |
-| optional metadata   | `tenantId?: string`              | optional **and** nullable (Avro's `null` branch) |
 | undeclared metadata | passed through (index signature) | stripped, so `commandId`/`commandType` stay home |
 
 The publisher converts `timestamp` to ISO-8601 before parsing.
@@ -39,8 +38,6 @@ the name Avro derives from its field (`metadata`).
 export const MetadataSchema: z.ZodObject<{
   correlationId: z.ZodString;
   causationId: z.ZodString;
-  tenantId: z.ZodNullable<z.ZodOptional<z.ZodString>>;
-  actorId: z.ZodNullable<z.ZodOptional<z.ZodString>>;
 }>;
 
 export function createIntegrationEventSchema<
