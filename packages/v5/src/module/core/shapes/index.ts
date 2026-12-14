@@ -1,6 +1,5 @@
 export * from "./DomainEvent.ts";
 export * from "./Failure.ts";
-export * from "./Intent.ts";
 export * from "./Invalid.ts";
 export * from "./Message.ts";
 export * from "./Metadata.ts";

@@ -35,7 +35,6 @@ export function createOpenMembershipLambdaHandler(
   writer: PersistDecision<
     OpenMembershipCommand,
     MembershipOpenedV1,
-    never,
     MembershipAlreadyExists,
     ResultAsync<void, GatewayFailure>
   >,
