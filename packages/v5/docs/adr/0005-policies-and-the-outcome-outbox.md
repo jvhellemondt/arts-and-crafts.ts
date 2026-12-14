@@ -86,7 +86,7 @@ Whoever meets a bad outcome stages it, as it is, through `StageOutcomes`:
 Query adapters do not stage anything, so a read stays free of writes.
 
 `stage(outcome, context)` takes the `Rejection`, `Failure` or `Invalid` itself
-(ADR-0009) and an `OutcomeContext`:
+(ADR-0009) and its context, two fields declared inline on the port:
 
 - `payload` — the input as far as the adapter got: the command payload, the
   parsed body, the triggering event's payload, or `null` when the body could
@@ -165,8 +165,8 @@ neither.
 
 ### Naming the use case in the context
 
-A `useCase` field on `OutcomeContext` (`OpenMembership`,
-`SendVerificationEmail`) naming where the outcome was met.
+A `useCase` field in the context (`OpenMembership`, `SendVerificationEmail`)
+naming where the outcome was met.
 
 **Rejected because:** `causationId` already points at what caused the outcome
 and `correlationId` at the flow it belongs to. A name restates that as a
@@ -207,5 +207,4 @@ a bounce is a bad outcome. Neither belongs in the event store.
 - ADR-0010: A Decision Persists Through One Writer
 - `packages/v5/src/module/useCases/policy/capabilities/HandleEvent.ts`
 - `packages/v5/src/module/adapters/outbound/capabilities/StageOutcomes.ts`
-- `packages/v5/src/module/adapters/outbound/shapes/OutcomeContext.ts`
 - `examples/v5/modules/membership/useCases/policies/`

@@ -1,4 +1,3 @@
-import type { OutcomeContext } from "@arts-and-crafts/v5/adapters/outbound/shapes";
 import type { Invalid } from "@arts-and-crafts/v5/core/shapes";
 import { InMemoryOutbox, type OutboxRow } from "./Outbox.InMemory.ts";
 import { InMemoryDatasource, OUTBOX_TABLE } from "./InMemoryDatasource.ts";
@@ -10,7 +9,7 @@ const makeInvalid = (code: string): Invalid => ({
   reason: "The candidate did not match the schema",
 });
 
-const context: OutcomeContext = {
+const context = {
   payload: null,
   metadata: { correlationId: randomUUID(), causationId: randomUUID() },
 };
