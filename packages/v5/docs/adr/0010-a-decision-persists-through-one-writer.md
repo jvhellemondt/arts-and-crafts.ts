@@ -46,7 +46,6 @@ export interface PersistDecision<
 persist(decision: Decision<TEvent, TRejection>, command: TCommand): ResultAsync<void, GatewayFailure> {
   if (!decision.accepted)
     return this.outbox.stage(decision.rejection, {
-      useCase: command.type,
       payload: command.payload,
       metadata: { ...command.metadata, causationId: command.id },
     });
@@ -60,9 +59,8 @@ persist(decision: Decision<TEvent, TRejection>, command: TCommand): ResultAsync<
 A concurrency conflict from the append guard (ADR-0013) reaches the handler as a
 `GatewayFailure`, like any other failed append.
 
-**3. The writer derives the rejection's context from the command.** `useCase`
-is `command.type`, `payload` is the command's payload, and
-`metadata.causationId` points at the command. The rejection itself is staged as
+**3. The writer derives the rejection's context from the command.** `payload`
+is the command's payload, and `metadata.causationId` points at the command. The rejection itself is staged as
 the decider returned it (ADR-0005).
 
 **4. The handler is one unconditional chain.**
@@ -99,9 +97,6 @@ handle(command: OpenMembershipCommand): ResultAsync<OpenMembershipDecision, Gate
 
 ### Negative
 
-- The staged `useCase` is taken from `command.type` at runtime, so a typo in a
-  command's `type` is staged under the wrong use case without a compiler
-  error.
 - If a decision ever needs two writes that must land together again, a commit
   boundary has to come back (see Alternative 2).
 
