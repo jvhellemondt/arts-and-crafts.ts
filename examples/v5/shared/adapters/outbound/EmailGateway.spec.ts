@@ -6,7 +6,7 @@ const makeMessage = (overrides: Partial<EmailMessage> = {}): EmailMessage => ({
   subject: "Verify your email",
   body: "Hi Jane, click to verify.",
   idempotencyKey: "01HXX-IDEMP-KEY",
-  tags: { useCase: "SendVerificationEmail", correlationId: "01HXX-CORRELATION" },
+  tags: { correlationId: "01HXX-CORRELATION" },
   ...overrides,
 });
 

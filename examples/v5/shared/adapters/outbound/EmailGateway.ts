@@ -6,7 +6,6 @@ import type { GatewayFailure } from "@arts-and-crafts/v5/adapters/outbound/shape
 import { type ResultAsync, errAsync, okAsync } from "neverthrow";
 
 export type EmailTags = {
-  readonly useCase: string;
   readonly correlationId: string;
 };
 

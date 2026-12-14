@@ -35,7 +35,7 @@ describe("SendVerificationEmailHandler", () => {
         subject: "Please verify your email",
         body: `Hi ${event.payload.name}, click to verify your email.`,
         idempotencyKey: event.id,
-        tags: { useCase: "SendVerificationEmail", correlationId: event.metadata.correlationId },
+        tags: { correlationId: event.metadata.correlationId },
       },
     ]);
   });

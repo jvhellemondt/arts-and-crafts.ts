@@ -101,7 +101,7 @@ route.post("membership/open", sValidator("json", openMembershipSchema), async (c
 **Responsibilities.**
 - `EmailGateway.send(message: EmailMessage): ResultAsync<void, GatewayFailure>` — send a single email.
 - `EmailMessage.idempotencyKey` — a message whose key was already sent is not sent again, so a policy can retry safely.
-- `EmailMessage.tags` — `{ useCase, correlationId }`, handed to the provider and echoed back in its delivery and bounce reports.
+- `EmailMessage.tags` — `{ correlationId }`, handed to the provider and echoed back in its delivery and bounce reports.
 - `InMemoryEmailGateway.sent` — public array of all messages that have been sent, useful in tests.
 - `SimulateFaults` — can be put in `"offline"` mode to make `send` return a `GatewayFailure`, allowing tests to verify error-handling paths.
 
@@ -119,7 +119,7 @@ emailGateway.send({
   subject: "Please verify your email",
   body: `Hi ${event.payload.name}, click to verify your email.`,
   idempotencyKey: event.id,
-  tags: { useCase: SEND_VERIFICATION_EMAIL, correlationId: event.metadata.correlationId },
+  tags: { correlationId: event.metadata.correlationId },
 });
 ```
 
@@ -782,7 +782,7 @@ A policy is an inbound adapter, a handler and an outbound adapter. It decides no
 
 **Type:** Policy handler (`HandleEvent<MembershipOpenedV1, ResultAsync<void, GatewayFailure>>`)
 
-**What it is.** `SendVerificationEmailHandler` reacts to `MembershipOpened.v1` by sending an email via `EmailGateway`. It uses the event's id as the idempotency key, so handling the same event twice does not send a second email, and tags the message with its use case and correlation id.
+**What it is.** `SendVerificationEmailHandler` reacts to `MembershipOpened.v1` by sending an email via `EmailGateway`. It uses the event's id as the idempotency key, so handling the same event twice does not send a second email, and tags the message with the event's correlation id.
 
 ```ts
 handle(event: MembershipOpenedV1): ResultAsync<void, GatewayFailure> {
@@ -791,7 +791,7 @@ handle(event: MembershipOpenedV1): ResultAsync<void, GatewayFailure> {
     subject: "Please verify your email",
     body: `Hi ${event.payload.name}, click to verify your email.`,
     idempotencyKey: event.id,
-    tags: { useCase: SEND_VERIFICATION_EMAIL, correlationId: event.metadata.correlationId },
+    tags: { correlationId: event.metadata.correlationId },
   });
 }
 ```

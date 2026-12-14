@@ -130,7 +130,7 @@ describe("POST /webhooks/email", () => {
         id: "report-1",
         idempotencyKey: "event-1",
         recipient: "john@example.com",
-        tags: { useCase: "SendVerificationEmail", correlationId: "correlation-1" },
+        tags: { correlationId: "correlation-1" },
       }),
     });
     expect(res.status).toBe(204);

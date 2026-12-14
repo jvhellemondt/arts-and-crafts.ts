@@ -13,7 +13,7 @@ const report = {
   id: "report-1",
   idempotencyKey: "event-1",
   recipient: "jane@example.com",
-  tags: { useCase: "SendVerificationEmail", correlationId: "correlation-1" },
+  tags: { correlationId: "correlation-1" },
 };
 
 const post = (app: Hono, body: string) =>

@@ -15,7 +15,7 @@ const bounce: EmailBounced = {
   idempotencyKey: "event-1",
   recipient: "jane@example.com",
   reason: "Mailbox does not exist",
-  tags: { useCase: "SendVerificationEmail", correlationId: "correlation-1" },
+  tags: { correlationId: "correlation-1" },
 };
 
 describe("ReportEmailBounceHandler", () => {

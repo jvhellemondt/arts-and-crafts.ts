@@ -5,7 +5,6 @@ const reportFields = {
   idempotencyKey: z.string().min(1),
   recipient: z.string().min(1),
   tags: z.object({
-    useCase: z.string().min(1),
     correlationId: z.string().min(1),
   }),
 };

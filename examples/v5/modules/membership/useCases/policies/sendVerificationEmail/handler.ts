@@ -4,8 +4,6 @@ import type { EmailGateway } from "@examples/shared/adapters/outbound/EmailGatew
 import type { MembershipOpenedV1 } from "@examples/modules/membership/core/events/v1/MembershipOpenedV1.ts";
 import type { ResultAsync } from "neverthrow";
 
-export const SEND_VERIFICATION_EMAIL = "SendVerificationEmail";
-
 export class SendVerificationEmailHandler implements HandleEvent<
   MembershipOpenedV1,
   ResultAsync<void, GatewayFailure>
@@ -18,7 +16,7 @@ export class SendVerificationEmailHandler implements HandleEvent<
       subject: "Please verify your email",
       body: `Hi ${event.payload.name}, click to verify your email.`,
       idempotencyKey: event.id,
-      tags: { useCase: SEND_VERIFICATION_EMAIL, correlationId: event.metadata.correlationId },
+      tags: { correlationId: event.metadata.correlationId },
     });
   }
 }
