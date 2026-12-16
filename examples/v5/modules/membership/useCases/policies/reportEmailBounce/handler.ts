@@ -11,12 +11,11 @@ export class ReportEmailBounceHandler implements HandleEvent<
   constructor(private readonly outbox: OutcomeOutbox) {}
 
   handle(report: EmailBounced): ResultAsync<void, GatewayFailure> {
-    return this.outbox.stage(
-      { kind: "failure", code: "EMAIL_BOUNCED", reason: report.reason },
-      {
-        payload: { recipient: report.recipient, idempotencyKey: report.idempotencyKey },
-        metadata: { correlationId: report.tags.correlationId, causationId: report.id },
-      },
-    );
+    return this.outbox.stage({
+      kind: "failure",
+      code: "EMAIL_BOUNCED",
+      reason: report.reason,
+      metadata: { correlationId: report.tags.correlationId, causationId: report.id },
+    });
   }
 }

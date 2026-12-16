@@ -47,21 +47,19 @@ export function createOpenMembershipHonoHandler(
     return ResultAsync.combine([correlationIdFromHeaders()(c), causationIdFromHeaders()(c)])
       .map((parts): Metadata => Object.assign({}, ...parts))
       .andThen((metadata) => {
-        const staged =
-          (payload: unknown) =>
-          <TOutcome extends StagedOutcome>(outcome: TOutcome) =>
-            outbox
-              .stage(outcome, { payload, metadata })
-              .orElse(() => okAsync(undefined))
-              .andThen(() => errAsync(outcome));
+        const staged = <TOutcome extends StagedOutcome>(outcome: TOutcome) =>
+          outbox
+            .stage({ ...outcome, metadata })
+            .orElse(() => okAsync(undefined))
+            .andThen(() => errAsync(outcome));
 
         return parseJsonBody(c)
-          .orElse(staged(null))
+          .orElse(staged)
           .andThen((body) =>
             parseSchema(openMembershipSchema)(body)
               .map((payload) => toOpenMembershipCommand({ payload, metadata }))
               .andThen((command) => handler.handle(command))
-              .orElse(staged(body)),
+              .orElse(staged),
           );
       })
       .match(

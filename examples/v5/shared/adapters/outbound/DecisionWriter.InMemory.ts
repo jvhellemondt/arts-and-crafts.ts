@@ -4,7 +4,7 @@ import type {
   SimulateFaults,
 } from "@arts-and-crafts/v5/adapters/outbound/capabilities";
 import type { GatewayFailure } from "@arts-and-crafts/v5/adapters/outbound/shapes";
-import type { DomainEvent, Rejection } from "@arts-and-crafts/v5/core/shapes";
+import type { DomainEvent, Metadata, Rejection } from "@arts-and-crafts/v5/core/shapes";
 import type { Command, Decision } from "@arts-and-crafts/v5/useCases/command/shapes";
 import type { ResultAsync } from "neverthrow";
 import type { InMemoryEventStore } from "./EventStore.InMemory.ts";
@@ -13,7 +13,7 @@ import type { InMemoryOutbox } from "./Outbox.InMemory.ts";
 export class InMemoryDecisionWriter<
   TCommand extends Command,
   TEvent extends DomainEvent,
-  TRejection extends Rejection,
+  TRejection extends Rejection & { readonly metadata: Metadata },
 >
   implements
     PersistDecision<TCommand, TEvent, TRejection, ResultAsync<void, GatewayFailure>>,
@@ -42,15 +42,8 @@ export class InMemoryDecisionWriter<
     return this.eventStore.activeFault ?? this.outbox.activeFault;
   }
 
-  persist(
-    decision: Decision<TEvent, TRejection>,
-    command: TCommand,
-  ): ResultAsync<void, GatewayFailure> {
-    if (!decision.accepted)
-      return this.outbox.stage(decision.rejection, {
-        payload: command.payload,
-        metadata: { ...command.metadata, causationId: command.id },
-      });
+  persist(decision: Decision<TEvent, TRejection>): ResultAsync<void, GatewayFailure> {
+    if (!decision.accepted) return this.outbox.stage(decision.rejection);
 
     return this.eventStore
       .append(decision.events)

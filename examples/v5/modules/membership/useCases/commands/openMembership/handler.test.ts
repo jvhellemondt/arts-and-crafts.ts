@@ -93,12 +93,11 @@ describe("OpenMembershipHandler", () => {
 
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
-      payload: { name: "Jane Doe", email: "jane@example.com" },
-      metadata: { causationId: command.id },
       outcome: {
         kind: "rejection",
         code: "MEMBERSHIP_ALREADY_EXISTS",
         reason: "Membership already exists",
+        metadata: { causationId: command.id },
       },
     });
   });

@@ -12,9 +12,7 @@ import type { OutcomeOutbox, StagedOutcome } from "./OutcomeOutbox.ts";
 export type OutboxRow = {
   readonly id: string;
   readonly stagedAt: number;
-  readonly outcome: StagedOutcome;
-  readonly payload: unknown;
-  readonly metadata: Metadata;
+  readonly outcome: StagedOutcome & { readonly metadata: Metadata };
 };
 
 export class InMemoryOutbox implements OutcomeOutbox, SimulateFaults {
@@ -39,8 +37,7 @@ export class InMemoryOutbox implements OutcomeOutbox, SimulateFaults {
   }
 
   stage(
-    outcome: StagedOutcome,
-    context: { readonly payload: unknown; readonly metadata: Metadata },
+    outcome: StagedOutcome & { readonly metadata: Metadata },
   ): ResultAsync<void, GatewayFailure> {
     if (this.activeFault === "offline")
       return errAsync({
@@ -50,7 +47,7 @@ export class InMemoryOutbox implements OutcomeOutbox, SimulateFaults {
         reason: "The Outbox has been set to offline mode",
       });
 
-    const row: OutboxRow = { id: uuidv7(), stagedAt: Date.now(), outcome, ...context };
+    const row: OutboxRow = { id: uuidv7(), stagedAt: Date.now(), outcome };
     return this.datasource.write(OUTBOX_TABLE, [row]);
   }
 }

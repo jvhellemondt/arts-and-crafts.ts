@@ -25,9 +25,10 @@ Introduce a third outcome, `Invalid`, and factor the shared structure of all
 three into an `Outcome` base.
 
 ```ts
-export interface Outcome<TCode = string> {          // shared { code, reason }, no kind
+export interface Outcome<TCode = string> {          // shared { code, reason, metadata? }, no kind
   readonly code: TCode;
   readonly reason: string;
+  readonly metadata?: Metadata;
 }
 export interface Rejection<TCode = string> extends Outcome<TCode> {
   readonly kind: "rejection";   // valid request the domain declined  → 409
@@ -50,6 +51,10 @@ export interface Invalid<TCode = string> extends Outcome<TCode> {
   `.match` collapses from three branches to two.
 - **`GatewayFailure` is unchanged** — still `Failure & { code: "GATEWAY_FAILURE";
   gateway }` in the outbound layer; its fields now flow through `Outcome`.
+- **`metadata` is optional on `Outcome`** and set by whoever creates the outcome
+  and has it: the decider on a rejection, the inbound adapter on what it meets.
+  An outcome cannot always have it: a missing correlation header is itself an
+  `Invalid`. Staging one in the outbox requires it (ADR-0005).
 
 ## Rationale
 

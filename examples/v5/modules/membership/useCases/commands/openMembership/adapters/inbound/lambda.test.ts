@@ -64,28 +64,28 @@ describe("createOpenMembershipLambdaHandler", () => {
     ]);
   });
 
-  it("returns 400 when the payload fails schema validation, staging it with the body", async () => {
+  it("returns 400 when the payload fails schema validation, staging it", async () => {
     const body = { name: "Alice", email: "not-an-email" };
     const res = await invoke(buildEvent(body));
     expect(res.statusCode).toBe(400);
     expect(JSON.parse(res.body as string)).toMatchObject({ code: "PARSE_FAILED" });
     expect(await staged()).toEqual([
       expect.objectContaining({
-        outcome: expect.objectContaining({ kind: "invalid" }),
-        payload: body,
-        metadata: expect.objectContaining({ correlationId: "correlation-1" }),
+        outcome: expect.objectContaining({
+          kind: "invalid",
+          metadata: expect.objectContaining({ correlationId: "correlation-1" }),
+        }),
       }),
     ]);
   });
 
-  it("returns 400 when the body is absent, staging it without a payload", async () => {
+  it("returns 400 when the body is absent, staging it", async () => {
     const res = await invoke(buildEvent(undefined));
     expect(res.statusCode).toBe(400);
     expect(JSON.parse(res.body as string)).toMatchObject({ code: "NO_BODY" });
     expect(await staged()).toEqual([
       expect.objectContaining({
         outcome: expect.objectContaining({ kind: "invalid" }),
-        payload: null,
       }),
     ]);
   });
@@ -98,7 +98,6 @@ describe("createOpenMembershipLambdaHandler", () => {
     expect(await staged()).toEqual([
       expect.objectContaining({
         outcome: expect.objectContaining({ kind: "failure" }),
-        payload: VALID_PAYLOAD,
       }),
     ]);
   });

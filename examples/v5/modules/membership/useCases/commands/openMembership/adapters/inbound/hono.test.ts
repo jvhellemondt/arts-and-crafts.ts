@@ -68,27 +68,28 @@ describe("createOpenMembershipHonoHandler", () => {
     ]);
   });
 
-  it("returns 400 when the payload fails schema validation, staging it with the body", async () => {
+  it("returns 400 when the payload fails schema validation, staging it", async () => {
     const body = { name: "Alice", email: "not-an-email" };
     const res = await post(app, JSON.stringify(body));
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ code: "PARSE_FAILED" });
     expect(await staged()).toEqual([
       expect.objectContaining({
-        payload: body,
-        metadata: expect.objectContaining({ correlationId: "correlation-1" }),
-        outcome: expect.objectContaining({ kind: "invalid", code: "PARSE_FAILED" }),
+        outcome: expect.objectContaining({
+          kind: "invalid",
+          code: "PARSE_FAILED",
+          metadata: expect.objectContaining({ correlationId: "correlation-1" }),
+        }),
       }),
     ]);
   });
 
-  it("returns 400 when the body is empty, staging it without a payload", async () => {
+  it("returns 400 when the body is empty, staging it", async () => {
     const res = await post(app, JSON.stringify({}));
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ code: "NO_BODY" });
     expect(await staged()).toEqual([
       expect.objectContaining({
-        payload: null,
         outcome: expect.objectContaining({ kind: "invalid", code: "NO_BODY" }),
       }),
     ]);
@@ -101,7 +102,6 @@ describe("createOpenMembershipHonoHandler", () => {
     expect(await res.json()).toMatchObject({ code: "GATEWAY_FAILURE" });
     expect(await staged()).toEqual([
       expect.objectContaining({
-        payload: VALID_PAYLOAD,
         outcome: expect.objectContaining({ kind: "failure", gateway: "InMemoryEventStore" }),
       }),
     ]);

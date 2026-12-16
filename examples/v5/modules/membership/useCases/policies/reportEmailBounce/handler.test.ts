@@ -40,9 +40,12 @@ describe("ReportEmailBounceHandler", () => {
     );
     expect(rows).toEqual([
       expect.objectContaining({
-        payload: { recipient: bounce.recipient, idempotencyKey: bounce.idempotencyKey },
-        metadata: { correlationId: "correlation-1", causationId: "report-1" },
-        outcome: { kind: "failure", code: "EMAIL_BOUNCED", reason: bounce.reason },
+        outcome: {
+          kind: "failure",
+          code: "EMAIL_BOUNCED",
+          reason: bounce.reason,
+          metadata: { correlationId: "correlation-1", causationId: "report-1" },
+        },
       }),
     ]);
   });

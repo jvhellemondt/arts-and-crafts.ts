@@ -8,8 +8,5 @@ export interface StageOutcomes<
   TOutcome extends Rejection | Failure | Invalid = Rejection | Failure | Invalid,
   TResult = Promise<void | GatewayFailure>,
 > {
-  stage(
-    outcome: TOutcome,
-    context: { readonly payload: unknown; readonly metadata: Metadata },
-  ): TResult;
+  stage(outcome: TOutcome & { readonly metadata: Metadata }): TResult;
 }

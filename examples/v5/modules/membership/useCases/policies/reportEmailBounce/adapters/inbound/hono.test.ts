@@ -64,7 +64,7 @@ describe("createReportEmailBounceHonoHandler", () => {
     expect(await staged()).toEqual([]);
   });
 
-  it("returns 400 and stages a report that does not match the schema with its body", async () => {
+  it("returns 400 and stages a report that does not match the schema", async () => {
     const body = { ...report, type: "bounced" };
 
     const res = await post(app, JSON.stringify(body));
@@ -74,12 +74,11 @@ describe("createReportEmailBounceHonoHandler", () => {
     expect(await staged()).toEqual([
       expect.objectContaining({
         outcome: expect.objectContaining({ kind: "invalid" }),
-        payload: body,
       }),
     ]);
   });
 
-  it("returns 400 and stages a malformed body without a payload", async () => {
+  it("returns 400 and stages a malformed body", async () => {
     const res = await post(app, "not json");
 
     expect(res.status).toBe(400);
@@ -87,7 +86,6 @@ describe("createReportEmailBounceHonoHandler", () => {
     expect(await staged()).toEqual([
       expect.objectContaining({
         outcome: expect.objectContaining({ kind: "invalid" }),
-        payload: null,
       }),
     ]);
   });

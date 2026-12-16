@@ -18,6 +18,7 @@ export function decideOpenMembership(
         kind: "rejection",
         reason: "Membership already exists",
         code: "MEMBERSHIP_ALREADY_EXISTS",
+        metadata: { ...command.metadata, causationId: command.id },
       },
     };
   }

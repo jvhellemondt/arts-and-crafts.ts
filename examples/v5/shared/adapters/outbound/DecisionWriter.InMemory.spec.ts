@@ -2,7 +2,7 @@ import { InMemoryDecisionWriter } from "./DecisionWriter.InMemory.ts";
 import { InMemoryEventStore } from "./EventStore.InMemory.ts";
 import { InMemoryOutbox, type OutboxRow } from "./Outbox.InMemory.ts";
 import { InMemoryDatasource, OUTBOX_TABLE } from "./InMemoryDatasource.ts";
-import type { DomainEvent, Rejection } from "@arts-and-crafts/v5/core/shapes";
+import type { DomainEvent, Metadata, Rejection } from "@arts-and-crafts/v5/core/shapes";
 import type { StreamKey } from "@arts-and-crafts/v5/adapters/outbound/shapes";
 import type { Command, Decision } from "@arts-and-crafts/v5/useCases/command/shapes";
 import { errAsync } from "neverthrow";
@@ -12,18 +12,10 @@ interface TestDomainEvent extends DomainEvent<"TestDomainEvent", { name: string 
 interface TestCommand extends Command<"TestCommand", { name: string }> {}
 interface TestRejection extends Rejection<"TEST_REJECTED"> {
   reason: "Test rejected";
+  readonly metadata: Metadata;
 }
 
 const streamKey: StreamKey = "seat#1";
-
-const makeCommand = (): TestCommand => ({
-  kind: "command",
-  type: "TestCommand",
-  payload: { name: "Elon Musk" },
-  timestamp: Date.now(),
-  metadata: { correlationId: randomUUID(), causationId: randomUUID() },
-  id: randomUUID(),
-});
 
 const makeEvent = (): TestDomainEvent => ({
   type: "TestDomainEvent",
@@ -41,6 +33,7 @@ const rejection: TestRejection = {
   kind: "rejection",
   code: "TEST_REJECTED",
   reason: "Test rejected",
+  metadata: { correlationId: randomUUID(), causationId: randomUUID() },
 };
 
 const accepted = (event: TestDomainEvent): Decision<TestDomainEvent, TestRejection> => ({
@@ -73,7 +66,7 @@ describe("InMemoryDecisionWriter", () => {
     );
 
   const expectFailure = async (decision: Decision<TestDomainEvent, TestRejection>) =>
-    (await writer.persist(decision, makeCommand())).match(
+    (await writer.persist(decision)).match(
       () => {
         throw new Error("Expected Err, got Ok");
       },
@@ -90,25 +83,17 @@ describe("InMemoryDecisionWriter", () => {
   it("appends the events of an accepted decision and stages nothing", async () => {
     const event = makeEvent();
 
-    await writer.persist(accepted(event), makeCommand());
+    await writer.persist(accepted(event));
 
     expect(await loadEvents()).toEqual([event]);
     expect(await loadOutbox()).toEqual([]);
   });
 
-  it("stages the rejection with the command as its context and appends nothing", async () => {
-    const command = makeCommand();
-
-    await writer.persist(rejected, command);
+  it("stages the rejection as it is and appends nothing", async () => {
+    await writer.persist(rejected);
 
     expect(await loadEvents()).toEqual([]);
-    expect(await loadOutbox()).toEqual([
-      expect.objectContaining({
-        payload: command.payload,
-        metadata: { ...command.metadata, causationId: command.id },
-        outcome: rejection,
-      }),
-    ]);
+    expect(await loadOutbox()).toEqual([expect.objectContaining({ outcome: rejection })]);
   });
 
   it("returns the event store's GatewayFailure when it cannot append", async () => {
@@ -170,7 +155,7 @@ describe("InMemoryDecisionWriter", () => {
     expect(outbox.isSimulating).toBe(false);
 
     const event = makeEvent();
-    await writer.persist(accepted(event), makeCommand());
+    await writer.persist(accepted(event));
     expect(await loadEvents()).toEqual([event]);
   });
 });

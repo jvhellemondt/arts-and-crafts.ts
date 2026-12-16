@@ -57,8 +57,8 @@ Background workers
 A use case is a command (decides, persists a `Decision`), a query (reads a
 projection) or a policy (reacts to an event or an external report with a side
 effect, decides nothing and appends no events). Only accepted decisions go into
-the event store; every bad outcome is staged in the outbox as it is, with the
-payload and metadata it came with — see [ADR-0005](../../packages/v5/docs/adr/0005-policies-and-the-outcome-outbox.md).
+the event store; every bad outcome is staged in the outbox as it is, carrying
+the metadata of what caused it — see [ADR-0005](../../packages/v5/docs/adr/0005-policies-and-the-outcome-outbox.md).
 
 The domain layer (core/) never imports from infrastructure. All infrastructure flows through typed capability interfaces (`LoadDomainEvents`, `AppendToEventStore`, etc.) defined by the v5 library.
 
@@ -221,7 +221,7 @@ const sendVerificationEmail = createSendVerificationEmailSubscription(
 
 **Type:** Outbound adapter — outcome outbox
 
-**What it is.** `InMemoryOutbox` is the message bus for bad outcomes, backed by an `InMemoryDatasource`. `stage(outcome, context)` takes a `Rejection`, a `Failure` or an `Invalid` as it is, with the `payload` and `metadata` it came with, and writes one `OutboxRow` — the outcome, its payload and metadata, an id and the time it was staged — to the `outbox` table.
+**What it is.** `InMemoryOutbox` is the message bus for bad outcomes, backed by an `InMemoryDatasource`. `stage(outcome)` takes a `Rejection`, a `Failure` or an `Invalid` carrying its `metadata`, and writes one `OutboxRow` — the outcome, an id and the time it was staged — to the `outbox` table.
 
 **Capabilities implemented:**
 - `StageOutcomes` (as `OutcomeOutbox`, see below) — accept outcomes from the decision writer, inbound adapters and policy handlers.
@@ -239,7 +239,7 @@ const outbox = new InMemoryOutbox(datasource);
 // in an inbound adapter: stage an Invalid or Failure, then return it as the error
 parseJsonBody(c).orElse((invalid) =>
   outbox
-    .stage(invalid, { payload: null, metadata })
+    .stage({ ...invalid, metadata })
     .orElse(() => okAsync(undefined))
     .andThen(() => errAsync(invalid)),
 );
@@ -263,10 +263,10 @@ parseJsonBody(c).orElse((invalid) =>
 
 **Type:** Outbound adapter — decision writer
 
-**What it is.** `InMemoryDecisionWriter<TCommand, TEvent, TRejection>` drives an `InMemoryEventStore` and an `InMemoryOutbox` and implements the library's `PersistDecision<TCommand, TEvent, TRejection, TReturn>` capability. `persist(decision, command)` branches on `decision.accepted`:
+**What it is.** `InMemoryDecisionWriter<TCommand, TEvent, TRejection>` drives an `InMemoryEventStore` and an `InMemoryOutbox` and implements the library's `PersistDecision<TCommand, TEvent, TRejection, TReturn>` capability. `persist(decision)` branches on `decision.accepted`:
 
 - **Accepted** — appends the decision's events to the event store. An append failure, a lost race on the consistency boundary included, comes back as a `GatewayFailure`.
-- **Rejected** — stages `decision.rejection` in the outbox, with the command's payload and its metadata with the command's id as `causationId`.
+- **Rejected** — stages `decision.rejection` in the outbox as it is. The decider has already set its metadata, with the command's id as `causationId`.
 
 Each branch writes to exactly one store, so there is no transaction to open — see [ADR-0010](../../packages/v5/docs/adr/0010-a-decision-persists-through-one-writer.md). The writer itself holds no data; its `InMemory` prefix matches the naming convention of the adapters it composes.
 
@@ -578,7 +578,7 @@ case "MembershipOpened.v1":
 
 **Logic:**
 1. Check `MembershipDoesNotAlreadyExist` specification against `state`.
-2. If rejected, return `{ accepted: false, rejection: { kind: "rejection", code: "MEMBERSHIP_ALREADY_EXISTS", ... } }`.
+2. If rejected, return `{ accepted: false, rejection: { kind: "rejection", code: "MEMBERSHIP_ALREADY_EXISTS", ..., metadata } }`, with the command's metadata and the command's id as `causationId`.
 3. If accepted, return `{ accepted: true, events: [MembershipOpenedV1] }`. Sending the verification email is not part of the decision — the `sendVerificationEmail` policy reacts to the event.
 
 Key detail: the `MembershipOpenedV1` event is given **two** concerns:
@@ -614,7 +614,7 @@ export type OpenMembershipDecision = Decision<MembershipOpenedV1, MembershipAlre
 
 **Type:** Rejection type
 
-**What it is.** `MembershipAlreadyExists extends Rejection<"MEMBERSHIP_ALREADY_EXISTS">` — the domain rejection returned by the decider when a duplicate is detected. The decision writer stages it in the outbox as it is.
+**What it is.** `MembershipAlreadyExists extends Rejection<"MEMBERSHIP_ALREADY_EXISTS">` — the domain rejection returned by the decider when a duplicate is detected, carrying the command's metadata. The decision writer stages it in the outbox as it is.
 
 **Why to use it.** A typed rejection makes the decider's "no" exhaustive to handle and precise to report: the adapter maps its `code` to `409`, and the outbox records it without a second shape.
 
@@ -711,7 +711,7 @@ Keeping it as a separate file means it can be tested independently and imported 
 1. Reads `X-Correlation-ID` and `X-Causation-ID` headers into the command's metadata.
 2. Parses the JSON body and validates it against `openMembershipSchema`.
 3. Constructs the command (with a server-side `membershipId`) and hands it to the handler.
-4. Stages a malformed body (with payload `null`), a body that does not match the schema, or an infrastructure failure in the outbox, best effort.
+4. Stages a malformed body, a body that does not match the schema, or an infrastructure failure in the outbox with the request's metadata, best effort.
 5. Maps the outcome to an HTTP response:
    - Accepted → `202` with `{ accepted: true, id }`.
    - Rejected → `409` with `{ code, reason }`.
@@ -802,7 +802,7 @@ handle(event: MembershipOpenedV1): ResultAsync<void, GatewayFailure> {
 
 **What it is.** `createSendVerificationEmailSubscription(events, checkpoints, email, outbox, batchSize = 100)` returns a `tick()` that loads up to `batchSize` events after its checkpoint, hands every `MembershipOpened.v1` to the handler and advances the checkpoint past each event it handled.
 
-On a failure it stages the failure (with the event's payload, and the event's id as `causationId`), stops, and keeps its checkpoint, so the event is retried on the next tick. `main.ts` calls `tick()` every second.
+On a failure it stages the failure (with the event's metadata, and the event's id as `causationId`), stops, and keeps its checkpoint, so the event is retried on the next tick. `main.ts` calls `tick()` every second.
 
 ---
 

@@ -77,6 +77,7 @@ describe("decideOpenMembership", () => {
         expect(decision.rejection).toMatchObject({
           code: "MEMBERSHIP_ALREADY_EXISTS",
           reason: expect.any(String),
+          metadata: { ...command.metadata, causationId: command.id },
         });
       });
     },

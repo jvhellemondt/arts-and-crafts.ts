@@ -31,10 +31,7 @@ export function createSendVerificationEmailSubscription(
       .andThen(() => checkpoints.advanceCheckpoint(globalPosition))
       .orElse((failure) =>
         outbox
-          .stage(failure, {
-            payload: event.payload,
-            metadata: { ...event.metadata, causationId: event.id },
-          })
+          .stage({ ...failure, metadata: { ...event.metadata, causationId: event.id } })
           .orElse(() => okAsync(undefined))
           .andThen(() => errAsync(failure)),
       );
@@ -45,10 +42,7 @@ export function createSendVerificationEmailSubscription(
       .andThen((checkpoint) => events.loadFrom(checkpoint + 1, batchSize))
       .orElse((failure) =>
         outbox
-          .stage(failure, {
-            payload: null,
-            metadata: { correlationId: uuidv7(), causationId: uuidv7() },
-          })
+          .stage({ ...failure, metadata: { correlationId: uuidv7(), causationId: uuidv7() } })
           .orElse(() => okAsync(undefined))
           .andThen(() => errAsync(failure)),
       )

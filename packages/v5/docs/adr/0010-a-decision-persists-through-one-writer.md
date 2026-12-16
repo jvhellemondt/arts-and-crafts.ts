@@ -20,8 +20,7 @@ different write:
   observable beyond the synchronous response.
 
 The handler should not branch on `decision.accepted` to choose between two
-persistence dependencies, and staging a rejection needs context that only the
-command has (`type`, `id`, `metadata`, `payload`), not the `Rejected` decision.
+persistence dependencies.
 
 ## Decision
 
@@ -43,12 +42,8 @@ export interface PersistDecision<
 
 ```ts
 // examples/v5/shared/adapters/outbound/DecisionWriter.InMemory.ts
-persist(decision: Decision<TEvent, TRejection>, command: TCommand): ResultAsync<void, GatewayFailure> {
-  if (!decision.accepted)
-    return this.outbox.stage(decision.rejection, {
-      payload: command.payload,
-      metadata: { ...command.metadata, causationId: command.id },
-    });
+persist(decision: Decision<TEvent, TRejection>): ResultAsync<void, GatewayFailure> {
+  if (!decision.accepted) return this.outbox.stage(decision.rejection);
 
   return this.eventStore
     .append(decision.events)
@@ -59,9 +54,10 @@ persist(decision: Decision<TEvent, TRejection>, command: TCommand): ResultAsync<
 A concurrency conflict from the append guard (ADR-0013) reaches the handler as a
 `GatewayFailure`, like any other failed append.
 
-**3. The writer derives the rejection's context from the command.** `payload`
-is the command's payload, and `metadata.causationId` points at the command. The rejection itself is staged as
-the decider returned it (ADR-0005).
+**3. The rejection arrives with its metadata.** The decider sets it from the
+command, with `causationId` pointing at the command, the way it gives its events
+the command's metadata. The writer stages the rejection as the decider returned
+it (ADR-0005).
 
 **4. The handler is one unconditional chain.**
 
@@ -79,8 +75,8 @@ handle(command: OpenMembershipCommand): ResultAsync<OpenMembershipDecision, Gate
 - **The handler does not know which branch it is on.** `persist()` takes the
   whole decision and the command, so the writer chooses the write and the
   handler stays a straight line.
-- **Nothing in the staged context is command-specific.** It is derived from
-  any command, so the writer stays as generic as `append()` and `stage()`.
+- **The writer adds nothing to the rejection.** It stages what the decider
+  returned, so it stays as generic as `append()` and `stage()`.
 - **One write per branch needs no transaction.** The event store and the outbox
   may still share a datasource (ADR-0011), but neither branch has two writes
   that must land together.

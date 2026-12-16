@@ -1,18 +1,14 @@
-import type { Invalid } from "@arts-and-crafts/v5/core/shapes";
+import type { Invalid, Metadata } from "@arts-and-crafts/v5/core/shapes";
 import { InMemoryOutbox, type OutboxRow } from "./Outbox.InMemory.ts";
 import { InMemoryDatasource, OUTBOX_TABLE } from "./InMemoryDatasource.ts";
 import { randomUUID } from "node:crypto";
 
-const makeInvalid = (code: string): Invalid => ({
+const makeInvalid = (code: string): Invalid & { readonly metadata: Metadata } => ({
   kind: "invalid",
   code,
   reason: "The candidate did not match the schema",
-});
-
-const context = {
-  payload: null,
   metadata: { correlationId: randomUUID(), causationId: randomUUID() },
-};
+});
 
 describe("InMemoryOutbox", () => {
   let datasource: InMemoryDatasource;
@@ -31,32 +27,31 @@ describe("InMemoryOutbox", () => {
     outbox = new InMemoryOutbox(datasource);
   });
 
-  it("stages an outcome with its context as a row", async () => {
+  it("stages an outcome as a row", async () => {
     const outcome = makeInvalid("PARSE_FAILED");
 
-    await outbox.stage(outcome, context);
+    await outbox.stage(outcome);
 
     expect(await readTable()).toEqual([
       {
         id: expect.any(String),
         stagedAt: expect.any(Number),
         outcome,
-        ...context,
       },
     ]);
   });
 
   it("gives every staged row its own id", async () => {
-    await outbox.stage(makeInvalid("PARSE_FAILED"), context);
-    await outbox.stage(makeInvalid("PARSE_FAILED"), context);
+    await outbox.stage(makeInvalid("PARSE_FAILED"));
+    await outbox.stage(makeInvalid("PARSE_FAILED"));
 
     const [first, second] = await readTable();
     expect(first?.id).not.toBe(second?.id);
   });
 
   it("appends to what the datasource already holds", async () => {
-    await outbox.stage(makeInvalid("PARSE_FAILED"), context);
-    await outbox.stage(makeInvalid("NO_BODY"), context);
+    await outbox.stage(makeInvalid("PARSE_FAILED"));
+    await outbox.stage(makeInvalid("NO_BODY"));
 
     expect((await readTable()).map((row) => row.outcome.code)).toEqual(["PARSE_FAILED", "NO_BODY"]);
   });
@@ -64,7 +59,7 @@ describe("InMemoryOutbox", () => {
   it("works without a datasource of its own being passed in", async () => {
     const standalone = new InMemoryOutbox();
 
-    const result = await standalone.stage(makeInvalid("PARSE_FAILED"), context);
+    const result = await standalone.stage(makeInvalid("PARSE_FAILED"));
 
     expect(result.isOk()).toBe(true);
   });
@@ -80,7 +75,7 @@ describe("InMemoryOutbox", () => {
     });
 
     it("returns a GatewayFailure and stages nothing", async () => {
-      const failure = (await outbox.stage(makeInvalid("PARSE_FAILED"), context)).match(
+      const failure = (await outbox.stage(makeInvalid("PARSE_FAILED"))).match(
         () => {
           throw new Error("Expected Err, got Ok");
         },
@@ -94,7 +89,7 @@ describe("InMemoryOutbox", () => {
     it("stages again once restored", async () => {
       outbox.restore();
 
-      await outbox.stage(makeInvalid("PARSE_FAILED"), context);
+      await outbox.stage(makeInvalid("PARSE_FAILED"));
 
       expect(outbox.isSimulating).toBe(false);
       expect(outbox.activeFault).toBeUndefined();

@@ -123,9 +123,10 @@ describe("createSendVerificationEmailSubscription", () => {
     expect(await checkpoint()).toBe(0);
     expect(await staged()).toEqual([
       expect.objectContaining({
-        outcome: expect.objectContaining({ kind: "failure" }),
-        payload: opened.payload,
-        metadata: { ...opened.metadata, causationId: opened.id },
+        outcome: expect.objectContaining({
+          kind: "failure",
+          metadata: { ...opened.metadata, causationId: opened.id },
+        }),
       }),
     ]);
 
@@ -154,14 +155,13 @@ describe("createSendVerificationEmailSubscription", () => {
     expect(await checkpoint()).toBe(1);
   });
 
-  it("stages a failure without a payload when its checkpoint cannot be loaded", async () => {
+  it("stages a failure when its checkpoint cannot be loaded", async () => {
     checkpoints.simulate("offline");
 
     expect(await expectFailure()).toMatchObject({ gateway: "InMemoryCheckpointStore" });
     expect(await staged()).toEqual([
       expect.objectContaining({
         outcome: expect.objectContaining({ kind: "failure" }),
-        payload: null,
       }),
     ]);
   });
