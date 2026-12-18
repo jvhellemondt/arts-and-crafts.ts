@@ -22,7 +22,6 @@ import type { AppendFailure } from "@examples/shared/adapters/outbound/EventStor
 import type { MembershipAlreadyExists } from "@examples/modules/membership/useCases/commands/openMembership/rejections/MembershipAlreadyExists.ts";
 import type { MembershipEventV1 } from "@examples/modules/membership/core/events/index.ts";
 import type { MembershipOpenedV1 } from "@examples/modules/membership/core/events/v1/MembershipOpenedV1.ts";
-import type { OpenMembershipCommand } from "@examples/modules/membership/useCases/commands/openMembership/command.ts";
 import type { ListMembershipsProjection } from "@examples/modules/membership/useCases/queries/listMemberships/projection.ts";
 import type { ResultAsync } from "neverthrow";
 import type { OutcomeOutbox } from "@examples/shared/adapters/outbound/OutcomeOutbox.ts";
@@ -37,7 +36,6 @@ export function createHonoApp(
   > &
     AppendToEventStore<MembershipEventV1, ResultAsync<void, AppendFailure>>,
   writer: PersistDecision<
-    OpenMembershipCommand,
     MembershipOpenedV1,
     MembershipAlreadyExists,
     ResultAsync<void, GatewayFailure>

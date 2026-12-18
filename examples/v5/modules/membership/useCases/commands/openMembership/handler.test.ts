@@ -10,11 +10,7 @@ import {
 import { InMemoryDecisionWriter } from "@examples/shared/adapters/outbound/DecisionWriter.InMemory.ts";
 import type { MembershipEventV1 } from "@examples/modules/membership/core/events/index.ts";
 import type { MembershipAlreadyExists } from "./rejections/MembershipAlreadyExists.ts";
-import {
-  createOpenMembershipCommand,
-  openMembershipCommandPayload,
-  type OpenMembershipCommand,
-} from "./command.ts";
+import { createOpenMembershipCommand, openMembershipCommandPayload } from "./command.ts";
 import { OpenMembershipHandler } from "./handler.ts";
 import { randomUUID } from "node:crypto";
 import { OpenMembershipRepository } from "./repository.ts";
@@ -33,11 +29,7 @@ describe("OpenMembershipHandler", () => {
   let datasource: InMemoryDatasource;
   let eventStore: InMemoryEventStore<MembershipEventV1>;
   let outbox: InMemoryOutbox;
-  let writer: InMemoryDecisionWriter<
-    OpenMembershipCommand,
-    MembershipEventV1,
-    MembershipAlreadyExists
-  >;
+  let writer: InMemoryDecisionWriter<MembershipEventV1, MembershipAlreadyExists>;
   let repository: OpenMembershipRepository;
   let handler: OpenMembershipHandler;
 

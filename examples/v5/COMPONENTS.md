@@ -263,7 +263,7 @@ parseJsonBody(c).orElse((invalid) =>
 
 **Type:** Outbound adapter — decision writer
 
-**What it is.** `InMemoryDecisionWriter<TCommand, TEvent, TRejection>` drives an `InMemoryEventStore` and an `InMemoryOutbox` and implements the library's `PersistDecision<TCommand, TEvent, TRejection, TReturn>` capability. `persist(decision)` branches on `decision.accepted`:
+**What it is.** `InMemoryDecisionWriter<TEvent, TRejection>` drives an `InMemoryEventStore` and an `InMemoryOutbox` and implements the library's `PersistDecision<TEvent, TRejection, TReturn>` capability. `persist(decision)` branches on `decision.accepted`:
 
 - **Accepted** — appends the decision's events to the event store. An append failure, a lost race on the consistency boundary included, comes back as a `GatewayFailure`.
 - **Rejected** — stages `decision.rejection` in the outbox as it is. The decider has already set its metadata, with the command's id as `causationId`.
@@ -281,7 +281,7 @@ const outbox = new InMemoryOutbox(datasource);
 const writer = new InMemoryDecisionWriter(eventStore, outbox);
 
 // inside the command handler, for either branch of the decision
-writer.persist(decision, command);
+writer.persist(decision);
 ```
 
 **Architecture fit.** Outbound adapter layer. Consumed by `OpenMembershipHandler` as its only persistence dependency.
@@ -664,10 +664,10 @@ load(membershipId: string, email: string): ResultAsync<DecisionState, GatewayFai
 
 **Type:** Command handler
 
-**What it is.** `OpenMembershipHandler` implements `HandleCommand<OpenMembershipCommand, ResultAsync<OpenMembershipDecision, GatewayFailure>>`. It orchestrates the full command processing flow as one neverthrow chain, taking a single `writer` (`PersistDecision<OpenMembershipCommand, MembershipOpenedV1, MembershipAlreadyExists, ResultAsync<void, GatewayFailure>>`) as its only persistence dependency:
+**What it is.** `OpenMembershipHandler` implements `HandleCommand<OpenMembershipCommand, ResultAsync<OpenMembershipDecision, GatewayFailure>>`. It orchestrates the full command processing flow as one neverthrow chain, taking a single `writer` (`PersistDecision<MembershipOpenedV1, MembershipAlreadyExists, ResultAsync<void, GatewayFailure>>`) as its only persistence dependency:
 
 ```
-load state → decide → persist(decision, command) → return decision
+load state → decide → persist(decision) → return decision
 ```
 
 ```ts
@@ -675,7 +675,7 @@ handle(command: OpenMembershipCommand): ResultAsync<OpenMembershipDecision, Gate
   return this.repository
     .load(command.payload.membershipId, command.payload.email)
     .map((state) => decideOpenMembership(state, command))
-    .andThen((decision) => this.writer.persist(decision, command).map(() => decision));
+    .andThen((decision) => this.writer.persist(decision).map(() => decision));
 }
 ```
 

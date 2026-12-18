@@ -27,8 +27,8 @@ centre.
   The `rejection` is a `Rejection` outcome (ADR-0009); its `code`/`reason` are
   typed domain values, not strings assembled at the edge.
 - **Handler** — the imperative shell for one use case. It loads decision state
-  via `LoadDecisionState.load(id, …)`, calls `decide`, and hands the decision and
-  the command to `PersistDecision.persist(decision, command)`, which appends the
+  via `LoadDecisionState.load(id, …)`, calls `decide`, and hands the decision to
+  `PersistDecision.persist(decision)`, which appends the
   events of an accepted decision or stages the rejection of a rejected one
   (ADR-0010). Its type is `ResultAsync<Decision, GatewayFailure>` —
   an accepted *or* rejected decision is a success value; only infrastructure

@@ -24,7 +24,7 @@ import type {
 } from "@examples/shared/adapters/outbound/OutcomeOutbox.ts";
 import { OpenMembershipHandler } from "../../handler.ts";
 import { OpenMembershipRepository } from "../../repository.ts";
-import { toOpenMembershipCommand, type OpenMembershipCommand } from "../../command.ts";
+import { toOpenMembershipCommand } from "../../command.ts";
 import { openMembershipSchema } from "./schema.ts";
 
 export function createOpenMembershipHonoHandler(
@@ -33,7 +33,6 @@ export function createOpenMembershipHonoHandler(
     ResultAsync<DynamicConsistencyResult<MembershipEventV1>, GatewayFailure>
   >,
   writer: PersistDecision<
-    OpenMembershipCommand,
     MembershipOpenedV1,
     MembershipAlreadyExists,
     ResultAsync<void, GatewayFailure>

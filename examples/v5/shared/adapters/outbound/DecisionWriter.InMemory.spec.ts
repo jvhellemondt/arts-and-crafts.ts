@@ -4,12 +4,11 @@ import { InMemoryOutbox, type OutboxRow } from "./Outbox.InMemory.ts";
 import { InMemoryDatasource, OUTBOX_TABLE } from "./InMemoryDatasource.ts";
 import type { DomainEvent, Metadata, Rejection } from "@arts-and-crafts/v5/core/shapes";
 import type { StreamKey } from "@arts-and-crafts/v5/adapters/outbound/shapes";
-import type { Command, Decision } from "@arts-and-crafts/v5/useCases/command/shapes";
+import type { Decision } from "@arts-and-crafts/v5/useCases/command/shapes";
 import { errAsync } from "neverthrow";
 import { randomUUID } from "node:crypto";
 
 interface TestDomainEvent extends DomainEvent<"TestDomainEvent", { name: string }> {}
-interface TestCommand extends Command<"TestCommand", { name: string }> {}
 interface TestRejection extends Rejection<"TEST_REJECTED"> {
   reason: "Test rejected";
   readonly metadata: Metadata;
@@ -47,7 +46,7 @@ describe("InMemoryDecisionWriter", () => {
   let datasource: InMemoryDatasource;
   let eventStore: InMemoryEventStore<TestDomainEvent>;
   let outbox: InMemoryOutbox;
-  let writer: InMemoryDecisionWriter<TestCommand, TestDomainEvent, TestRejection>;
+  let writer: InMemoryDecisionWriter<TestDomainEvent, TestRejection>;
 
   const loadEvents = async () =>
     (await eventStore.load([streamKey])).match(

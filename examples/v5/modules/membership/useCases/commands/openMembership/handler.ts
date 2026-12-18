@@ -16,7 +16,6 @@ export class OpenMembershipHandler implements HandleCommand<
   constructor(
     private readonly repository: OpenMembershipRepository,
     private readonly writer: PersistDecision<
-      OpenMembershipCommand,
       MembershipOpenedV1,
       MembershipAlreadyExists,
       ResultAsync<void, GatewayFailure>
@@ -27,6 +26,6 @@ export class OpenMembershipHandler implements HandleCommand<
     return this.repository
       .load(command.payload.membershipId, command.payload.email)
       .map((state) => decideOpenMembership(state, command))
-      .andThen((decision) => this.writer.persist(decision, command).map(() => decision));
+      .andThen((decision) => this.writer.persist(decision).map(() => decision));
   }
 }

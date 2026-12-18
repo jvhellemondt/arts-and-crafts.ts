@@ -29,12 +29,11 @@ persistence dependencies.
 ```ts
 // packages/v5/src/module/adapters/outbound/capabilities/PersistDecision.ts
 export interface PersistDecision<
-  TCommand extends Command,
   TDomainEvent extends DomainEvent,
   TRejection extends Rejection,
   TReturn = Promise<void | GatewayFailure>,
 > {
-  persist(decision: Decision<TDomainEvent, TRejection>, command: TCommand): TReturn;
+  persist(decision: Decision<TDomainEvent, TRejection>): TReturn;
 }
 ```
 
@@ -66,15 +65,17 @@ handle(command: OpenMembershipCommand): ResultAsync<OpenMembershipDecision, Gate
   return this.repository
     .load(command.payload.membershipId, command.payload.email)
     .map((state) => decideOpenMembership(state, command))
-    .andThen((decision) => this.writer.persist(decision, command).map(() => decision));
+    .andThen((decision) => this.writer.persist(decision).map(() => decision));
 }
 ```
 
 ## Rationale
 
 - **The handler does not know which branch it is on.** `persist()` takes the
-  whole decision and the command, so the writer chooses the write and the
-  handler stays a straight line.
+  whole decision, so the writer chooses the write and the handler stays a
+  straight line.
+- **The decision is all the writer needs.** The rejection carries its metadata,
+  so the writer takes no command.
 - **The writer adds nothing to the rejection.** It stages what the decider
   returned, so it stays as generic as `append()` and `stage()`.
 - **One write per branch needs no transaction.** The event store and the outbox
