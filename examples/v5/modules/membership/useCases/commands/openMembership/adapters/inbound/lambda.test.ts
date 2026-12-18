@@ -8,7 +8,6 @@ import {
   InMemoryDatasource,
   OUTBOX_TABLE,
 } from "@examples/shared/adapters/outbound/InMemoryDatasource.ts";
-import { InMemoryDecisionWriter } from "@examples/shared/adapters/outbound/DecisionWriter.InMemory.ts";
 import type { MembershipEventV1 } from "@examples/modules/membership/core/events/index.ts";
 import { createOpenMembershipLambdaHandler } from "./lambda.ts";
 
@@ -39,8 +38,7 @@ describe("createOpenMembershipLambdaHandler", () => {
     datasource = new InMemoryDatasource();
     eventStore = new InMemoryEventStore<MembershipEventV1>(datasource);
     outbox = new InMemoryOutbox(datasource);
-    const writer = new InMemoryDecisionWriter(eventStore, outbox);
-    invoke = createOpenMembershipLambdaHandler(eventStore, writer, outbox);
+    invoke = createOpenMembershipLambdaHandler(eventStore, outbox);
   });
 
   it("returns 202 with the new membership id on success, staging nothing", async () => {
@@ -59,9 +57,21 @@ describe("createOpenMembershipLambdaHandler", () => {
     expect(JSON.parse(res.body as string)).toMatchObject({ code: "MEMBERSHIP_ALREADY_EXISTS" });
     expect(await staged()).toEqual([
       expect.objectContaining({
-        outcome: expect.objectContaining({ kind: "rejection" }),
+        outcome: expect.objectContaining({
+          kind: "rejection",
+          code: "MEMBERSHIP_ALREADY_EXISTS",
+          metadata: expect.objectContaining({ correlationId: "correlation-1" }),
+        }),
       }),
     ]);
+  });
+
+  it("still returns 409 when the outbox cannot stage the rejection", async () => {
+    await invoke(buildEvent(VALID_PAYLOAD));
+    outbox.simulate("offline");
+    const res = await invoke(buildEvent(VALID_PAYLOAD));
+    expect(res.statusCode).toBe(409);
+    expect(JSON.parse(res.body as string)).toMatchObject({ code: "MEMBERSHIP_ALREADY_EXISTS" });
   });
 
   it("returns 400 when the payload fails schema validation, staging it", async () => {

@@ -7,8 +7,8 @@
 > **Revised 2026-12-12.** This ADR first also defined `CoordinateTransactions`
 > (`begin()`/`commit()`/`rollback()`), the commit boundary that made an accepted
 > decision's events and intents land together. Intents were removed
-> (ADR-0005), every decision now persists in a single write (ADR-0010), and the
-> capability was removed with them. See Alternative 3.
+> (ADR-0005), an accepted decision is now a single append and a rejected one
+> writes nothing (ADR-0010), and the capability was removed with them. See Alternative 3.
 
 ## Context
 
@@ -119,6 +119,6 @@ across stores again, this is the shape to bring back.
 
 - ADR-0005: Policies and the Outcome Outbox
 - ADR-0008: Outbound Ports Return ResultAsync; Rejection Stays in the Ok Channel
-- ADR-0010: A Decision Persists Through One Writer
+- ADR-0010: The Command Handler Appends Through Its Repository; a Rejection Returns to the Caller
 - `examples/v5/shared/adapters/outbound/InMemoryDatasource.ts`
 - [AWS DynamoDB `TransactWriteItems`](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_TransactWriteItems.html)

@@ -6,6 +6,7 @@ import type { MembershipOpenedV1 } from "@examples/modules/membership/core/event
 import { createStreamKey } from "@examples/shared/utils/createStreamKey.ts";
 import { OPEN_MEMBERSHIP } from "./command.ts";
 import type { MembershipEventV1 } from "@examples/modules/membership/core/events/index.ts";
+import { errAsync } from "neverthrow";
 
 const validEmail = "jane@example.com";
 
@@ -89,6 +90,65 @@ describe("OpenMembershipRepository", () => {
       );
 
       expect(state).toMatchObject({ code: "GATEWAY_FAILURE" });
+    });
+  });
+
+  describe("append", () => {
+    it("appends the events so a later load sees them", async () => {
+      const aggregateId = randomUUID();
+
+      (await repository.append([makeEvent(aggregateId)])).match(
+        () => undefined,
+        (failure) => {
+          throw new Error(`Expected Ok, got Err: ${JSON.stringify(failure)}`);
+        },
+      );
+
+      const state = (await repository.load(aggregateId, validEmail)).match(
+        (state) => state,
+        (failure) => {
+          throw new Error(`Expected Ok, got Err: ${JSON.stringify(failure)}`);
+        },
+      );
+      expect(state).toMatchObject({ status: "open", id: aggregateId });
+    });
+
+    it("returns a GatewayFailure when the event store is offline", async () => {
+      eventStore.simulate("offline");
+
+      const failure = (await repository.append([makeEvent(randomUUID())])).match(
+        () => {
+          throw new Error("Expected Err, got Ok");
+        },
+        (failure) => failure,
+      );
+
+      expect(failure).toMatchObject({ code: "GATEWAY_FAILURE", gateway: "InMemoryEventStore" });
+    });
+
+    it("reports a concurrency conflict from the event store as a GatewayFailure", async () => {
+      vi.spyOn(eventStore, "append").mockReturnValueOnce(
+        errAsync({
+          kind: "failure",
+          code: "CONCURRENCY_CONFLICT",
+          gateway: "InMemoryEventStore",
+          reason: "concern(s) moved on since they were read: Membership#1",
+        }),
+      );
+
+      const failure = (await repository.append([makeEvent(randomUUID())])).match(
+        () => {
+          throw new Error("Expected Err, got Ok");
+        },
+        (failure) => failure,
+      );
+
+      expect(failure).toMatchObject({
+        kind: "failure",
+        code: "GATEWAY_FAILURE",
+        gateway: "InMemoryEventStore",
+        reason: "concern(s) moved on since they were read: Membership#1",
+      });
     });
   });
 });

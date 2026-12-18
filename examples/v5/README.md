@@ -93,8 +93,8 @@ Handler (handler.ts)
   — loads a Decider's state via the Repository (commands)
     or loads a Projection (queries)
   — calls decide() to turn a command into a Decision (commands only)
-  — persists the Decision through the DecisionWriter (commands):
-    accepted events go to the EventStore, a rejection to the Outbox
+  — appends an accepted Decision's events through the Repository (commands);
+    a rejection goes back to the inbound adapter, which stages it in the Outbox
   — performs one side effect through an outbound port (policies)
         │
         ▼
@@ -120,10 +120,11 @@ exercises the full write path:
 - **Specification** — `specifications/MembershipDoesNotAlreadyExist.ts` is a
   composable predicate the decider consults before allowing the command.
 - **EventStore** — `shared/adapters/outbound/EventStore.InMemory.ts` is the
-  append-only log the Repository reads/writes `MembershipEventV1`s to.
-- **DecisionWriter / Outbox** — `shared/adapters/outbound/DecisionWriter.InMemory.ts`
-  appends an accepted decision's events to the event store and stages a
-  rejected decision's rejection in `shared/adapters/outbound/Outbox.InMemory.ts`.
+  append-only log the Repository reads `MembershipEventV1`s from and appends an
+  accepted decision's events to.
+- **Outbox** — the inbound adapters stage the rejection the handler returns,
+  and any invalid input or failure they meet, in
+  `shared/adapters/outbound/Outbox.InMemory.ts`.
 - **Policy** — `useCases/policies/sendVerificationEmail/` reacts to
   `MembershipOpened`: its event-store subscription (with its own checkpoint in
   `shared/adapters/outbound/CheckpointStore.InMemory.ts`) calls the

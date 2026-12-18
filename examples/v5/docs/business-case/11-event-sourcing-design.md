@@ -51,9 +51,9 @@ flowchart TD
     STATE --> DECIDE["decide(command, state)"]
     HANDLER --> DECIDE
 
-    DECIDE --> WRITE[Decision Writer]
-    WRITE -->|accepted: events| EVS_W[(Event Store)]
-    WRITE -->|rejected: rejection| OUTBOX[(Outcome Outbox)]
+    DECIDE -->|accepted: events, appended by the handler| EVS_W[(Event Store)]
+    DECIDE -->|rejected: rejection, returned| ADAPTER_IN[Inbound Adapter]
+    ADAPTER_IN -->|stage| OUTBOX[(Outcome Outbox)]
 
     EVS_W -->|subscription + checkpoint| POLICY[Policy]
     POLICY --> ADAPTER[Outbound Adapter]
@@ -150,10 +150,10 @@ The subscription advances its checkpoint only after the side effect succeeded, s
 1. Receive command (from HTTP adapter or command bus)
 2. Load aggregate state: fold events from EventStore over evolve
 3. Call decide(command, state)
-4. Persist the decision through the decision writer:
-   a. Accepted: append its events to the EventStore
-   b. Rejected: stage its rejection in the outcome outbox
-5. Return the decision to the caller
+4. Accepted: append its events to the EventStore through the repository
+   Rejected: write nothing
+5. Return the decision to the caller; the inbound adapter stages a rejection
+   in the outcome outbox
 6. Policy subscriptions (async): read new events from the EventStore → side effect via an outbound adapter
 ```
 

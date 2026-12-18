@@ -2,7 +2,6 @@ import { createHonoApp } from "./index.ts";
 import { InMemoryEventStore } from "@examples/shared/adapters/outbound/EventStore.InMemory.ts";
 import { InMemoryOutbox } from "@examples/shared/adapters/outbound/Outbox.InMemory.ts";
 import { InMemoryDatasource } from "@examples/shared/adapters/outbound/InMemoryDatasource.ts";
-import { InMemoryDecisionWriter } from "@examples/shared/adapters/outbound/DecisionWriter.InMemory.ts";
 import { InMemoryProjectionStore } from "@examples/shared/adapters/outbound/ProjectionStore.InMemory.ts";
 import type { MembershipEventV1 } from "@examples/modules/membership/core/events/index.ts";
 import {
@@ -15,11 +14,10 @@ function buildApp() {
   const datasource = new InMemoryDatasource();
   const eventStore = new InMemoryEventStore<MembershipEventV1>(datasource);
   const outbox = new InMemoryOutbox(datasource);
-  const writer = new InMemoryDecisionWriter(eventStore, outbox);
   const listMembershipsStore = new InMemoryProjectionStore<ListMembershipsProjection>(
     emptyProjection,
   );
-  const app = createHonoApp(eventStore, writer, outbox, listMembershipsStore);
+  const app = createHonoApp(eventStore, outbox, listMembershipsStore);
   return { app, eventStore, outbox, listMembershipsStore };
 }
 

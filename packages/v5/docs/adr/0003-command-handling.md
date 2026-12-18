@@ -27,16 +27,16 @@ centre.
   The `rejection` is a `Rejection` outcome (ADR-0009); its `code`/`reason` are
   typed domain values, not strings assembled at the edge.
 - **Handler** — the imperative shell for one use case. It loads decision state
-  via `LoadDecisionState.load(id, …)`, calls `decide`, and hands the decision to
-  `PersistDecision.persist(decision)`, which appends the
-  events of an accepted decision or stages the rejection of a rejected one
-  (ADR-0010). Its type is `ResultAsync<Decision, GatewayFailure>` —
-  an accepted *or* rejected decision is a success value; only infrastructure
-  faults are `Err` (ADR-0008).
-- **Injection** — the handler is constructed from its outbound dependencies
-  (the repository's event store, the writer); the inbound adapter builds it and
-  passes them in. The inbound adapter also stages the `Invalid` and `Failure`
-  outcomes it meets in the outbox (ADR-0005).
+  through its repository (`LoadDecisionState.load(id, …)`), calls `decide`, and
+  appends the events of an accepted decision through the same repository. A
+  rejected decision writes nothing and is returned as it is (ADR-0010). Its type
+  is `ResultAsync<Decision, GatewayFailure>`: an accepted *or* rejected
+  decision is a success value; only infrastructure faults are `Err`
+  (ADR-0008).
+- **Injection** — the handler is constructed from its repository, which wraps
+  the event store; the inbound adapter builds both and passes the event store
+  in. The inbound adapter stages the `Rejection` the handler returns, and the
+  `Invalid` and `Failure` outcomes it meets, in the outbox (ADR-0005).
 - **No follow-up instructions** — a decision carries no side effects. A reaction
   to its events is a policy (ADR-0005).
 
@@ -49,7 +49,7 @@ centre.
   channel lets the inbound adapter map `accepted` → 202 and `rejection` → 409,
   reserving `Err` for `GatewayFailure` → 503 (ADR-0008, ADR-0009).
 - **The handler orchestrates, it does not decide.** No business `if` lives in the
-  handler; it only sequences load, decide, and the outbound writes.
+  handler; it only sequences load, decide, and the append of accepted events.
 
 ## Consequences
 
@@ -58,11 +58,12 @@ centre.
 - Every use case repeats the same load→decide→persist skeleton — uniform, if
   verbose.
 - Informing a caller of a rejection asynchronously is a separate concern: the
-  rejection staged in the outbox (ADR-0005), not the decider's job.
+  inbound adapter stages the rejection in the outbox (ADR-0005), not the
+  decider or the handler.
 
 ## References
 
 - ADR-0008: Outbound Ports Return ResultAsync; Rejection Stays in the Ok Channel
 - ADR-0009: Outcome Taxonomy — Rejection / Failure / Invalid
 - ADR-0005: Policies and the Outcome Outbox
-- ADR-0010: A Decision Persists Through One Writer
+- ADR-0010: The Command Handler Appends Through Its Repository; a Rejection Returns to the Caller

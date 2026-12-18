@@ -6,8 +6,8 @@ import {
 } from "@arts-and-crafts/v5-hono";
 import { parseSchema } from "@arts-and-crafts/v5-utils/adapters/inbound";
 import type {
+  AppendToEventStore,
   LoadDomainEvents,
-  PersistDecision,
 } from "@arts-and-crafts/v5/adapters/outbound/capabilities";
 import type {
   DynamicConsistencyResult,
@@ -15,8 +15,7 @@ import type {
 } from "@arts-and-crafts/v5/adapters/outbound/shapes";
 import type { Metadata } from "@arts-and-crafts/v5/core/shapes";
 import type { MembershipEventV1 } from "@examples/modules/membership/core/events/index.ts";
-import type { MembershipOpenedV1 } from "@examples/modules/membership/core/events/v1/MembershipOpenedV1.ts";
-import type { MembershipAlreadyExists } from "../../rejections/MembershipAlreadyExists.ts";
+import type { AppendFailure } from "@examples/shared/adapters/outbound/EventStore.InMemory.ts";
 import { ResultAsync, errAsync, okAsync } from "neverthrow";
 import type {
   OutcomeOutbox,
@@ -31,16 +30,12 @@ export function createOpenMembershipHonoHandler(
   eventStore: LoadDomainEvents<
     MembershipEventV1,
     ResultAsync<DynamicConsistencyResult<MembershipEventV1>, GatewayFailure>
-  >,
-  writer: PersistDecision<
-    MembershipOpenedV1,
-    MembershipAlreadyExists,
-    ResultAsync<void, GatewayFailure>
-  >,
+  > &
+    AppendToEventStore<MembershipEventV1, ResultAsync<void, AppendFailure>>,
   outbox: OutcomeOutbox,
 ) {
   const repository = new OpenMembershipRepository(eventStore);
-  const handler = new OpenMembershipHandler(repository, writer);
+  const handler = new OpenMembershipHandler(repository);
 
   return (c: Context) => {
     return ResultAsync.combine([correlationIdFromHeaders()(c), causationIdFromHeaders()(c)])
@@ -58,6 +53,14 @@ export function createOpenMembershipHonoHandler(
             parseSchema(openMembershipSchema)(body)
               .map((payload) => toOpenMembershipCommand({ payload, metadata }))
               .andThen((command) => handler.handle(command))
+              .andThen((decision) =>
+                decision.accepted
+                  ? okAsync(decision)
+                  : outbox
+                      .stage(decision.rejection)
+                      .orElse(() => okAsync(undefined))
+                      .map(() => decision),
+              )
               .orElse(staged),
           );
       })

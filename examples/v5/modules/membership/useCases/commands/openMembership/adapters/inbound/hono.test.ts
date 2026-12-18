@@ -10,7 +10,6 @@ import {
   InMemoryDatasource,
   OUTBOX_TABLE,
 } from "@examples/shared/adapters/outbound/InMemoryDatasource.ts";
-import { InMemoryDecisionWriter } from "@examples/shared/adapters/outbound/DecisionWriter.InMemory.ts";
 
 const VALID_PAYLOAD = {
   name: "Alice",
@@ -42,9 +41,8 @@ describe("createOpenMembershipHonoHandler", () => {
     datasource = new InMemoryDatasource();
     eventStore = new InMemoryEventStore<MembershipEventV1>(datasource);
     outbox = new InMemoryOutbox(datasource);
-    const writer = new InMemoryDecisionWriter(eventStore, outbox);
     app = new Hono();
-    app.post("/", createOpenMembershipHonoHandler(eventStore, writer, outbox));
+    app.post("/", createOpenMembershipHonoHandler(eventStore, outbox));
   });
 
   it("returns 202 with the new membership id on success, staging nothing", async () => {
@@ -63,9 +61,21 @@ describe("createOpenMembershipHonoHandler", () => {
     expect(await res.json()).toMatchObject({ code: "MEMBERSHIP_ALREADY_EXISTS" });
     expect(await staged()).toEqual([
       expect.objectContaining({
-        outcome: expect.objectContaining({ kind: "rejection" }),
+        outcome: expect.objectContaining({
+          kind: "rejection",
+          code: "MEMBERSHIP_ALREADY_EXISTS",
+          metadata: expect.objectContaining({ correlationId: "correlation-1" }),
+        }),
       }),
     ]);
+  });
+
+  it("still returns 409 when the outbox cannot stage the rejection", async () => {
+    await post(app, JSON.stringify(VALID_PAYLOAD));
+    outbox.simulate("offline");
+    const res = await post(app, JSON.stringify(VALID_PAYLOAD));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "MEMBERSHIP_ALREADY_EXISTS" });
   });
 
   it("returns 400 when the payload fails schema validation, staging it", async () => {

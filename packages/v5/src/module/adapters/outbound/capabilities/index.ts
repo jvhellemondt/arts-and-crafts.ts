@@ -5,7 +5,6 @@ export * from "./LoadDomainEvents.ts";
 export * from "./LoadEventsFrom.ts";
 export * from "./LoadProjection.ts";
 export * from "./LoadTableRows.ts";
-export * from "./PersistDecision.ts";
 export * from "./PublishIntegrationEvents.ts";
 export * from "./SaveProjection.ts";
 export * from "./SimulateFaults.ts";

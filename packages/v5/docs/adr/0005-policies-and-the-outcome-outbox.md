@@ -78,7 +78,8 @@ report's id.
 
 Whoever meets a bad outcome stages it, as it is, through `StageOutcomes`:
 
-- the writer stages a `Rejection` (`PersistDecision`, ADR-0010);
+- the inbound adapter of a command stages the `Rejection` its handler returns
+  (ADR-0010);
 - the inbound adapters of commands and policies stage the `Invalid` and
   `Failure` outcomes they meet;
 - a policy stages a `Failure` an external system reports.
@@ -98,17 +99,16 @@ it:
   from the request or the triggering event;
 - a policy handler on a `Failure` an external system reports, from the report.
 
-The outbox and the writer add nothing to it. They are driven, directly or
-through a handler, by an inbound adapter, so the metadata is set before an
-outcome reaches them.
+The outbox adds nothing to it. It is driven, directly or through a handler,
+by an inbound adapter, so the metadata is set before an outcome reaches it.
 
 No message type wraps an outcome, and no helper builds one: the outcome already
 says what happened and what caused it, and how it is stored is the outbox
 adapter's business. Staging an `Invalid` or a `Failure` on its way out of a
-pipeline is best effort, and each adapter does it itself: it attempts every
-failure, including a failure of the datasource the outbox shares, and when the
-staging fails too it drops that failure so the original outcome still reaches
-the caller.
+pipeline, or a `Rejection` returned by a handler, is best effort, and each
+adapter does it itself: it attempts every failure, including a failure of the
+datasource the outbox shares, and when the staging fails too it drops that
+failure so the original outcome still reaches the caller.
 
 The outbox is write-only for now: nothing reads or dispatches it yet. The
 in-memory outbox stores each outcome with an id and the time it was staged.
@@ -223,7 +223,7 @@ a bounce is a bad outcome. Neither belongs in the event store.
 - ADR-0004: Query and Projection Handling (projectors use the same checkpoint ports)
 - ADR-0006: Domain and Integration Events, Event Relay, and Checkpoints
 - ADR-0009: Outcome Taxonomy — Rejection / Failure / Invalid
-- ADR-0010: A Decision Persists Through One Writer
+- ADR-0010: The Command Handler Appends Through Its Repository; a Rejection Returns to the Caller
 - `packages/v5/src/module/useCases/policy/capabilities/HandleEvent.ts`
 - `packages/v5/src/module/adapters/outbound/capabilities/StageOutcomes.ts`
 - `examples/v5/modules/membership/useCases/policies/`

@@ -2,7 +2,6 @@ import { serve } from "@hono/node-server";
 import { InMemoryEventStore } from "@examples/shared/adapters/outbound/EventStore.InMemory.ts";
 import { InMemoryOutbox } from "@examples/shared/adapters/outbound/Outbox.InMemory.ts";
 import { InMemoryDatasource } from "@examples/shared/adapters/outbound/InMemoryDatasource.ts";
-import { InMemoryDecisionWriter } from "@examples/shared/adapters/outbound/DecisionWriter.InMemory.ts";
 import { InMemoryCheckpointStore } from "@examples/shared/adapters/outbound/CheckpointStore.InMemory.ts";
 import { InMemoryProjectionStore } from "@examples/shared/adapters/outbound/ProjectionStore.InMemory.ts";
 import { InMemoryEmailGateway } from "@examples/shared/adapters/outbound/EmailGateway.ts";
@@ -19,7 +18,6 @@ const datasource = new InMemoryDatasource();
 
 const eventStore = new InMemoryEventStore<MembershipEventV1>(datasource);
 const outbox = new InMemoryOutbox(datasource);
-const writer = new InMemoryDecisionWriter(eventStore, outbox);
 
 const sendVerificationEmail = createSendVerificationEmailSubscription(
   eventStore,
@@ -33,7 +31,7 @@ const listMembershipsStore = new InMemoryProjectionStore<ListMembershipsProjecti
 );
 const listMembershipsProjector = new ListMembershipsProjector(listMembershipsStore, eventStore);
 
-const honoApp = createHonoApp(eventStore, writer, outbox, listMembershipsStore);
+const honoApp = createHonoApp(eventStore, outbox, listMembershipsStore);
 
 const POLICY_INTERVAL_MS = 1000;
 const policyTimer = setInterval(() => {
