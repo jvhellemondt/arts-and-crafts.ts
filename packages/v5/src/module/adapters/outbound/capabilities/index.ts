@@ -14,4 +14,5 @@ export * from "./PublishIntegrationEvents.ts";
 export * from "./SaveProjection.ts";
 export * from "./SimulateFaults.ts";
 export * from "./StageNotifications.ts";
+export * from "./StageOutcomes.ts";
 export * from "./StageTableRows.ts";

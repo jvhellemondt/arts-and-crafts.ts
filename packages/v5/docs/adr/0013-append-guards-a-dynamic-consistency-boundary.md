@@ -33,7 +33,7 @@ decision is appended against state it never saw.
   is what its `load()` returns, and its `append()` fails with
   `AppendFailure = GatewayFailure | CONCURRENCY_CONFLICT`. Its `versions`
   argument is optional, so a caller with no boundary to defend (today:
-  `InMemoryTransactionalWriter`) can still append unconditionally.
+  `InMemoryDecisionWriter`) can still append unconditionally.
 
 ## Rationale
 
@@ -66,7 +66,7 @@ decision is appended against state it never saw.
   `TEvent[]`. Implementations have to opt into `DynamicConsistencyResult`
   explicitly.
 - `PersistDecision.persist()` does not carry versions yet, so the example's
-  transactional writer appends without a guard. It restamps the (unreachable)
+  decision writer appends without a guard. It restamps the (unreachable)
   conflict code as `GATEWAY_FAILURE` to keep `persist` answering in
   `GatewayFailure` alone. The command handlers therefore do not defend their
   boundary end-to-end yet.
@@ -85,5 +85,5 @@ decision is appended against state it never saw.
 - `packages/v5/src/module/adapters/outbound/shapes/DynamicConsistencyResult.ts`
 - `packages/v5/src/module/adapters/outbound/capabilities/AppendToEventStore.ts`
 - `examples/v5/shared/adapters/outbound/EventStore.InMemory.ts`
-- ADR-0010: Events and Intents Persist Atomically via a Transactional Writer
+- ADR-0010: A Decision Persists Through One Writer
 - ADR-0011: A Portable Datasource

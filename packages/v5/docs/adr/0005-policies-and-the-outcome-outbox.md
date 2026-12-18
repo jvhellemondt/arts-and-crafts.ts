@@ -1,0 +1,211 @@
+# ADR-0005: Policies and the Outcome Outbox
+
+**Date:** 2026-07-18 (rewritten 2026-12-12)
+**Status:** Accepted
+**Context:** v5 policies and outbox (`packages/v5/.../useCases/policy`, `adapters/outbound`, `examples/v5`)
+
+> **Rewritten 2026-12-12.** This ADR first introduced *intents*: messages a
+> decider returned next to its events, staged in an outbox and dispatched by an
+> intent relay to intent handlers. Intents turned out to be the wrong
+> abstraction and were removed. The design below replaces them; the original is
+> kept under "Alternatives Considered".
+
+## Context
+
+A decision often has a follow-up side effect: once a membership is opened, a
+verification email goes out. The side effect must not run inside the pure
+decider, must not run inside the handler that decides, and must survive a crash
+between "the decision is stored" and "the effect is done".
+
+Separately, bad outcomes (a rejected command, a failed call, an invalid input)
+need to be observable beyond the synchronous response that reports them.
+
+## Decision
+
+### The event store holds only accepted decisions
+
+Domain events record what our domain decided. A rejection, a failure, an invalid
+input and the result of a side effect are not decisions of ours, so none of them
+becomes a domain event. "The email was sent" is the email provider's fact:
+nothing in our domain decides it, so there is no command for it and no event.
+
+### A policy is a use case without a decision
+
+Policies are the third kind of use case, next to commands and queries, with the
+same three layers:
+
+| Use case | Inbound adapter | Handler | Outbound adapter |
+|---|---|---|---|
+| Command | HTTP, Lambda | load, decide, persist | event store, outbox |
+| Query | HTTP, Lambda | load | projection store |
+| Policy | event-store subscription, provider webhook | map the trigger to a call | email gateway, outbox |
+
+- **Inbound adapter** — what triggers the policy. An event-store subscription
+  reads domain events from its own checkpoint (`LoadEventsFrom`,
+  `LoadCheckpoint`, `AdvanceCheckpoint`, the same ports a projector uses). A
+  webhook parses an external system's callback.
+- **Handler** — `HandleEvent<TEvent, TResult>` (`useCases/policy/capabilities`).
+  It maps the trigger to a call on an outbound port. It decides nothing, so it
+  produces no events.
+- **Outbound adapter** — the external system (`EmailGateway`), or the outbox.
+
+An event-storming policy of the form "whenever X, then command Y" is not a
+policy use case: Y decides, so the reaction is an event-store subscription
+under `commands/Y/adapters/inbound/`. A policy use case is for a reaction that
+only causes a side effect.
+
+### Side effects are retried and idempotent
+
+A subscription advances its checkpoint only after the handler succeeded, so a
+failed or interrupted side effect runs again on the next tick (at-least-once).
+The handler passes the triggering event's id as the idempotency key, so the
+external system ignores a repeat. In the example,
+`useCases/policies/sendVerificationEmail` sends the verification email for every
+`MembershipOpened`, keyed by that event's id.
+
+### External systems report back through policies
+
+What happens after the call (delivered, bounced) comes back in the external
+system's callback, correlated through data the handler attached and the system
+echoes (`tags.correlationId` on `EmailMessage`). Its inbound adapter is a
+webhook policy (`useCases/policies/reportEmailBounce`). A delivery is
+observability only. A bounce is a bad outcome, so the handler stages it in the
+outbox as a `Failure` in the flow of the email it reports on: its
+`correlationId` is the one the email carried, and its `causationId` is the
+report's id.
+
+### The outbox is the message bus for bad outcomes
+
+Whoever meets a bad outcome stages it, as it is, through `StageOutcomes`:
+
+- the writer stages a `Rejection` (`PersistDecision`, ADR-0010);
+- the inbound adapters of commands and policies stage the `Invalid` and
+  `Failure` outcomes they meet;
+- a policy stages a `Failure` an external system reports.
+
+Query adapters do not stage anything, so a read stays free of writes.
+
+`stage(outcome, context)` takes the `Rejection`, `Failure` or `Invalid` itself
+(ADR-0009) and an `OutcomeContext`:
+
+- `payload` — the input as far as the adapter got: the command payload, the
+  parsed body, the triggering event's payload, or `null` when the body could
+  not be read.
+- `metadata` — its `causationId` is the id of what caused the outcome: the
+  rejected command, the request, the triggering event or the callback.
+  `correlationId` carries the flow across all of them.
+
+No message type wraps an outcome, and no helper builds one: the outcome already
+says what happened, and how it is stored next to its context is the outbox
+adapter's business. Staging an `Invalid` or a `Failure` on its way out of a
+pipeline is best effort, and each adapter does it itself: it attempts every
+failure, including a failure of the datasource the outbox shares, and when the
+staging fails too it drops that failure so the original outcome still reaches
+the caller.
+
+The outbox is write-only for now: nothing reads or dispatches it yet. The
+in-memory outbox stores each outcome with its context, an id and the time it
+was staged.
+
+## Rationale
+
+- **One kind of message records decisions.** The decider returns events or a
+  rejection and knows nothing about the side effects that follow. A policy
+  reacts to a fact, so adding a reaction never touches the decider.
+- **No double write.** The trigger is already in the event store, so there is
+  no second record to keep in step with the events, and no transaction around
+  two writes (ADR-0010).
+- **The external system's report is the evidence.** Whether an email was
+  delivered comes from the provider, not from our own code vouching for itself.
+- **Bad outcomes in one place, attributed.** Every rejection, failure and
+  invalid input lands on the same bus, pointing at its cause and its flow,
+  whatever the entry point.
+
+## Consequences
+
+- Side effects are asynchronous and at-least-once. External calls must be
+  idempotent, keyed by the triggering event's id.
+- A side effect that keeps failing holds its subscription at that event until
+  it succeeds, and every attempt stages the failure again.
+- Every outbound call whose result matters needs correlation data the external
+  system echoes back.
+- Anything a handler sends that the domain later checks must be stable across
+  retries. A verification token, for example, has to be decided and stored on
+  `MembershipOpened`, not generated by the policy.
+- The outbox records outcomes that nothing delivers yet.
+- The context names no use case. A reader finds where an outcome was met by
+  following its `causationId`. A subscription that cannot load its events has
+  no message to point at, so that failure's `causationId` is a fresh id.
+
+## Alternatives Considered
+
+### Intents returned by the decider (the original decision)
+
+The decider returned intents (`kind: "intent"`) next to its events. The handler
+stored both atomically, an intent relay polled the outbox, dispatched each
+intent to a `HandleIntent` registered by type, and marked it dispatched or
+failed (`LoadPendingIntents`, `MarkIntentDispatched`, `MarkIntentFailed`).
+
+**Rejected on reconsideration.** An intent was a second message kind restating
+what the events already said: `MembershipOpened` already means a verification
+email is due. It forced a transaction around two writes, made the decider name
+the side effects that follow its decision, and mixed instructions with
+outcomes in one outbox.
+
+### A notification message wrapping the outcome
+
+A `Notification` message (`kind: "notification"`, a `type` such as
+`OpenMembershipRejected`, `useCase`, `payload`, `metadata` and the outcome as
+`details`), built by `toNotification` and `toRejectionNotification` and staged
+through `StageNotifications`, with `stageOutcome` for best-effort staging.
+
+**Rejected because:** it is a second shape restating the outcome, and it needs
+helpers to build it. Staging the outcome with its context says the same with
+neither.
+
+### Naming the use case in the context
+
+A `useCase` field on `OutcomeContext` (`OpenMembership`,
+`SendVerificationEmail`) naming where the outcome was met.
+
+**Rejected because:** `causationId` already points at what caused the outcome
+and `correlationId` at the flow it belongs to. A name restates that as a
+free-form string every adapter has to fill in.
+
+### Sending the email inside a command handler
+
+A `SendVerificationEmail` command whose handler loads state, decides, sends the
+email and persists `VerificationEmailSent`.
+
+**Rejected because:** side effects do not belong in the handler that decides,
+and a crash between sending and persisting would either lose the record or send
+again.
+
+### A prepare command, a relay and a mark command
+
+`PrepareVerificationEmail` records `VerificationEmailPrepared`, a relay sends the
+email and dispatches `MarkVerificationEmailSent`, which records
+`VerificationEmailSent`.
+
+**Rejected because:** `MembershipOpened` already is the decision that an email is
+due, so the prepared event repeats it. A relay that dispatches a command is an
+outbound adapter that is also an inbound one. And there is nothing for the mark
+command to decide.
+
+### Recording delivery or a bounce as a domain event
+
+**Rejected because:** delivery is the provider's fact and needs no decision, and
+a bounce is a bad outcome. Neither belongs in the event store.
+
+## References
+
+- ADR-0001: Modular Functional-Core / Imperative-Shell Folder Structure
+- ADR-0003: Command Handling
+- ADR-0004: Query and Projection Handling (projectors use the same checkpoint ports)
+- ADR-0006: Domain and Integration Events, Event Relay, and Checkpoints
+- ADR-0009: Outcome Taxonomy — Rejection / Failure / Invalid
+- ADR-0010: A Decision Persists Through One Writer
+- `packages/v5/src/module/useCases/policy/capabilities/HandleEvent.ts`
+- `packages/v5/src/module/adapters/outbound/capabilities/StageOutcomes.ts`
+- `packages/v5/src/module/adapters/outbound/shapes/OutcomeContext.ts`
+- `examples/v5/modules/membership/useCases/policies/`
