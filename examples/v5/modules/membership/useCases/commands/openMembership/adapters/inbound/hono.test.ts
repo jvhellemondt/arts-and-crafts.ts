@@ -123,4 +123,11 @@ describe("createOpenMembershipHonoHandler", () => {
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ code: "PARSE_FAILED" });
   });
+
+  it("still returns 400 when the outbox cannot stage a missing body", async () => {
+    outbox.simulate("offline");
+    const res = await post(app, JSON.stringify({}));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "NO_BODY" });
+  });
 });

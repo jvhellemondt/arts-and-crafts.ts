@@ -253,7 +253,7 @@ parseJsonBody(c).orElse((invalid) =>
 
 **Type:** Outbound port type
 
-**What it is.** `OutcomeOutbox = StageOutcomes<StagedOutcome, ResultAsync<void, GatewayFailure>>`, with `StagedOutcome = Rejection | Failure | Invalid` — the library's `StageOutcomes` capability as the example types it.
+**What it is.** `OutcomeOutbox = StageOutcomes<Rejection | Failure | Invalid, ResultAsync<void, GatewayFailure>>` — the library's `StageOutcomes` capability as the example types it.
 
 **Architecture fit.** Outbound port. The inbound adapters, `ReportEmailBounceHandler` and the shell depend on this type, not on `InMemoryOutbox`, so any outbox that stages outcomes can be passed in.
 

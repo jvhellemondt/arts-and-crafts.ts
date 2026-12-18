@@ -118,6 +118,13 @@ describe("createOpenMembershipLambdaHandler", () => {
     expect(res.statusCode).toBe(400);
   });
 
+  it("still returns 400 when the outbox cannot stage a missing body", async () => {
+    outbox.simulate("offline");
+    const res = await invoke(buildEvent(undefined));
+    expect(res.statusCode).toBe(400);
+    expect(JSON.parse(res.body as string)).toMatchObject({ code: "NO_BODY" });
+  });
+
   it("defaults the metadata when the event carries no headers", async () => {
     const res = await invoke({
       body: JSON.stringify(VALID_PAYLOAD),

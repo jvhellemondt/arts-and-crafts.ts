@@ -90,6 +90,15 @@ describe("createReportEmailBounceHonoHandler", () => {
     ]);
   });
 
+  it("still returns 400 when the outbox cannot stage a malformed body", async () => {
+    outbox.simulate("offline");
+
+    const res = await post(app, "not json");
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "MALFORMED_JSON" });
+  });
+
   it("returns 503 when the bounce cannot be staged", async () => {
     outbox.simulate("offline");
 

@@ -17,10 +17,7 @@ import type { Metadata } from "@arts-and-crafts/v5/core/shapes";
 import type { MembershipEventV1 } from "@examples/modules/membership/core/events/index.ts";
 import type { AppendFailure } from "@examples/shared/adapters/outbound/EventStore.InMemory.ts";
 import { ResultAsync, errAsync, okAsync } from "neverthrow";
-import type {
-  OutcomeOutbox,
-  StagedOutcome,
-} from "@examples/shared/adapters/outbound/OutcomeOutbox.ts";
+import type { OutcomeOutbox } from "@examples/shared/adapters/outbound/OutcomeOutbox.ts";
 import { OpenMembershipHandler } from "../../handler.ts";
 import { OpenMembershipRepository } from "../../repository.ts";
 import { toOpenMembershipCommand } from "../../command.ts";
@@ -40,16 +37,15 @@ export function createOpenMembershipLambdaHandler(
   return (event: APIGatewayProxyEventV2): Promise<APIGatewayProxyStructuredResultV2> => {
     return ResultAsync.combine([correlationIdFromHeaders()(event), causationIdFromHeaders()(event)])
       .map((parts): Metadata => Object.assign({}, ...parts))
-      .andThen((metadata) => {
-        const staged = <TOutcome extends StagedOutcome>(outcome: TOutcome) =>
-          outbox
-            .stage({ ...outcome, metadata })
-            .orElse(() => okAsync(undefined))
-            .andThen(() => errAsync(outcome));
-
-        return okAsync(event)
+      .andThen((metadata) =>
+        okAsync(event)
           .andThen(parseJsonBody)
-          .orElse(staged)
+          .orElse((invalid) =>
+            outbox
+              .stage({ ...invalid, metadata })
+              .orElse(() => okAsync(undefined))
+              .andThen(() => errAsync(invalid)),
+          )
           .andThen((body) =>
             parseSchema(openMembershipSchema)(body)
               .map((payload) => toOpenMembershipCommand({ payload, metadata }))
@@ -62,9 +58,14 @@ export function createOpenMembershipLambdaHandler(
                       .orElse(() => okAsync(undefined))
                       .map(() => decision),
               )
-              .orElse(staged),
-          );
-      })
+              .orElse((outcome) =>
+                outbox
+                  .stage({ ...outcome, metadata })
+                  .orElse(() => okAsync(undefined))
+                  .andThen(() => errAsync(outcome)),
+              ),
+          ),
+      )
       .match(
         (decision): APIGatewayProxyStructuredResultV2 =>
           decision.accepted

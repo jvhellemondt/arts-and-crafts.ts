@@ -17,10 +17,7 @@ import type { Metadata } from "@arts-and-crafts/v5/core/shapes";
 import type { MembershipEventV1 } from "@examples/modules/membership/core/events/index.ts";
 import type { AppendFailure } from "@examples/shared/adapters/outbound/EventStore.InMemory.ts";
 import { ResultAsync, errAsync, okAsync } from "neverthrow";
-import type {
-  OutcomeOutbox,
-  StagedOutcome,
-} from "@examples/shared/adapters/outbound/OutcomeOutbox.ts";
+import type { OutcomeOutbox } from "@examples/shared/adapters/outbound/OutcomeOutbox.ts";
 import { OpenMembershipHandler } from "../../handler.ts";
 import { OpenMembershipRepository } from "../../repository.ts";
 import { toOpenMembershipCommand } from "../../command.ts";
@@ -40,15 +37,14 @@ export function createOpenMembershipHonoHandler(
   return (c: Context) => {
     return ResultAsync.combine([correlationIdFromHeaders()(c), causationIdFromHeaders()(c)])
       .map((parts): Metadata => Object.assign({}, ...parts))
-      .andThen((metadata) => {
-        const staged = <TOutcome extends StagedOutcome>(outcome: TOutcome) =>
-          outbox
-            .stage({ ...outcome, metadata })
-            .orElse(() => okAsync(undefined))
-            .andThen(() => errAsync(outcome));
-
-        return parseJsonBody(c)
-          .orElse(staged)
+      .andThen((metadata) =>
+        parseJsonBody(c)
+          .orElse((invalid) =>
+            outbox
+              .stage({ ...invalid, metadata })
+              .orElse(() => okAsync(undefined))
+              .andThen(() => errAsync(invalid)),
+          )
           .andThen((body) =>
             parseSchema(openMembershipSchema)(body)
               .map((payload) => toOpenMembershipCommand({ payload, metadata }))
@@ -61,9 +57,14 @@ export function createOpenMembershipHonoHandler(
                       .orElse(() => okAsync(undefined))
                       .map(() => decision),
               )
-              .orElse(staged),
-          );
-      })
+              .orElse((outcome) =>
+                outbox
+                  .stage({ ...outcome, metadata })
+                  .orElse(() => okAsync(undefined))
+                  .andThen(() => errAsync(outcome)),
+              ),
+          ),
+      )
       .match(
         (decision) =>
           decision.accepted
