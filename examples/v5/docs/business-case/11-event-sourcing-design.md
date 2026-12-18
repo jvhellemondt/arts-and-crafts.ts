@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Specify the event sourcing design for the Membership bounded context in enough detail to drive implementation. Define the Decider pattern, state machine transitions, event schema strategy, intent/outbox pattern, and projection approach.
+Specify the event sourcing design for the Membership bounded context in enough detail to drive implementation. Define the Decider pattern, state machine transitions, event schema strategy, policy pattern, and projection approach.
 
 ## Participants
 
@@ -12,7 +12,7 @@ Specify the event sourcing design for the Membership bounded context in enough d
 ## Key Discoveries
 
 - The **Decider pattern** (`decide` + `evolve` as pure functions) maps perfectly to the Membership aggregate because membership state is fully determined by its event history. There is no external state that `decide` needs to inspect — all state is derived from previous events.
-- **Intents are not events**. Intents are requests for side effects — things that *should happen* as a consequence of a decision. They are emitted by `decide` alongside events but routed through the `IntentOutbox`, not the `EventStore`. This keeps the event store clean and makes the aggregate behaviour fully deterministic in tests.
+- **Side effects are policies, not decisions**. Sending an email is something that *should happen* as a consequence of a decision, not a fact about the domain. `decide` returns only events (or a rejection); a policy subscribes to the `EventStore` and reacts to `MembershipOpened` by calling the email service. Only accepted decisions go into the event store — a rejection, a failed side effect or invalid input is staged in an outcome outbox instead. This keeps the event store clean and makes the aggregate behaviour fully deterministic in tests.
 - **Event versioning under `v1/`** is a forward-thinking decision. The first version of every event is `v1`. If the schema changes incompatibly in future, a `v2` variant is introduced with a registered upcaster. This avoids big-bang migrations.
 - **Projectors** are separate from the aggregate. They subscribe to domain events and maintain read models. The aggregate has no knowledge of projections; projections have no write authority.
 
@@ -21,8 +21,12 @@ Specify the event sourcing design for the Membership bounded context in enough d
 ### Decider Pattern
 
 ```typescript
-type Decide<Command, State, Event, Intent, Rejection> =
-  (command: Command, state: State) => Result<{ events: Event[]; intents: Intent[] }, Rejection>
+type Decision<Event, Rejection> =
+  | { accepted: true; events: [Event, ...Event[]] }
+  | { accepted: false; rejection: Rejection }
+
+type Decide<Command, State, Event, Rejection> =
+  (command: Command, state: State) => Decision<Event, Rejection>
 
 type Evolve<State, Event> =
   (state: State, event: Event) => State
@@ -31,7 +35,7 @@ type Evolve<State, Event> =
 The `decide` function:
 - Takes the current command and the current aggregate state
 - Checks preconditions (specifications) against the state
-- Returns either `Ok({ events, intents })` or `Err(rejection)`
+- Returns either an accepted decision with its events or a rejected one with its rejection
 - Has **no I/O** — no async, no database calls, no side effects
 
 The `evolve` function:
@@ -47,15 +51,14 @@ flowchart TD
     STATE --> DECIDE["decide(command, state)"]
     HANDLER --> DECIDE
 
-    DECIDE -->|"Ok { events, intents }"| WRITE[Atomic Write]
-    DECIDE -->|Err rejection| REJ[/Rejection returned to caller/]
+    DECIDE -->|accepted: events, appended by the handler| EVS_W[(Event Store)]
+    DECIDE -->|rejected: rejection, returned| ADAPTER_IN[Inbound Adapter]
+    ADAPTER_IN -->|stage| OUTBOX[(Outcome Outbox)]
 
-    WRITE --> EVS_W[(Event Store)]
-    WRITE --> OUTBOX[(Intent Outbox)]
-
-    OUTBOX --> WORKER[Outbox Worker]
-    WORKER --> RELAY[Outbound Relay]
-    RELAY --> EXT[/External Service/]
+    EVS_W -->|subscription + checkpoint| POLICY[Policy]
+    POLICY --> ADAPTER[Outbound Adapter]
+    ADAPTER --> EXT[/External Service/]
+    POLICY -->|failure| OUTBOX
 
     EVS_W --> PROJ[Projector]
     PROJ --> RM[(Read Model)]
@@ -99,7 +102,7 @@ type MembershipState =
 | `open` | `EmailChanged` | `open` (email updated, `emailVerifiedAt` cleared) |
 | `open` | `AddressChanged` | `open` (address updated) |
 | `open` | `MembershipClosed` | `closed` |
-| `active` | `EmailChanged` | `active` (email updated, `emailVerifiedAt` concept not in active state — triggers intent to re-verify) |
+| `active` | `EmailChanged` | `active` (email updated, `emailVerifiedAt` concept not in active state — the `SendVerificationEmail` policy reacts to it) |
 | `active` | `AddressChanged` | `active` (address updated) |
 | `active` | `MembershipRenewed` | `active` (no state change — renewal is a historical marker) |
 | `active` | `MembershipSuspended` | `suspended` (suspendedAt, reason set) |
@@ -129,20 +132,17 @@ type MembershipOpened = {
 - Upcasters live in `core/events/upcasters/`
 - The event store always persists the version the event was written with; the aggregate always sees the latest version
 
-### Intent Schema
+### Policies
 
-Intents are defined under `core/intents/v1/`. They are not stored in the event store:
+Policies live under `useCases/policies/<name>/`. A policy is an inbound adapter (an event-store subscription with its own checkpoint, or a webhook), a handler and an outbound adapter. It decides nothing and appends nothing to the event store:
 
 ```typescript
-// core/intents/v1/sendEmailVerificationMail.ts
-type SendEmailVerificationMail = {
-  type: 'SendEmailVerificationMail'
-  to: Email
-  verificationToken: VerificationToken
-}
+// useCases/policies/sendVerificationEmail/handler.ts
+const sendVerificationEmail = (event: MembershipOpened, eventId: EventId) =>
+  email.send({ to: event.email, verificationToken: event.verificationToken, idempotencyKey: eventId })
 ```
 
-The `IntentOutbox` accepts intents atomically alongside events. The `OutboxWorker` polls the outbox and dispatches intents to registered relay functions. Relays are outbound adapters — they translate intents into calls to external services.
+The subscription advances its checkpoint only after the side effect succeeded, so a failure is retried on the next tick; the event's id as idempotency key keeps a retry from sending twice. The email service's own delivery and bounce reports are the record of what was sent — a bounce comes back through a webhook policy and is staged in the outbox as a failure.
 
 ### Command Handler Flow
 
@@ -150,12 +150,11 @@ The `IntentOutbox` accepts intents atomically alongside events. The `OutboxWorke
 1. Receive command (from HTTP adapter or command bus)
 2. Load aggregate state: fold events from EventStore over evolve
 3. Call decide(command, state)
-4. On Ok:
-   a. Append events to EventStore (atomic write)
-   b. Append intents to IntentOutbox (same transaction)
-5. On Err:
-   a. Return rejection to caller
-6. OutboxWorker (async): poll IntentOutbox → dispatch to relays
+4. Accepted: append its events to the EventStore through the repository
+   Rejected: write nothing
+5. Return the decision to the caller; the inbound adapter stages a rejection
+   in the outcome outbox
+6. Policy subscriptions (async): read new events from the EventStore → side effect via an outbound adapter
 ```
 
 ### Projection Strategy
@@ -180,7 +179,7 @@ const state = evolve(initialState, membershipOpened)
 // When
 const result = decide(activateMembershipCommand, state)
 // Then
-expect(result).toEqual(Ok({ events: [membershipActivated], intents: [sendWelcomeMail] }))
+expect(result).toEqual({ accepted: true, events: [membershipActivated] })
 ```
 
 The `ScenarioTest` helper from the library wraps this pattern:
@@ -196,7 +195,8 @@ await scenario
 
 | Area | Alternative A | Alternative B | Decision |
 |------|--------------|--------------|---------|
-| Intents stored in event store | Store as first-class events | Route via separate outbox | **Separate outbox** — intents are requests, not facts; storing them in the event store conflates intent with outcome |
+| Side-effect requests in the event store | Store `EmailVerificationRequested` as a first-class event | React to `MembershipOpened` with a policy | **Policy** — a request is not a fact; storing it in the event store conflates a request with an outcome |
+| Recording a sent email | `VerificationEmailSent` domain event | The email service's delivery report | **Delivery report** — there is nothing to decide, so there is no event; the provider's report is the record |
 | State machine location | State machine in aggregate class | State machine as a plain TypeScript type + functions | **Plain type + functions** — the Decider pattern requires pure functions; classes with methods add accidental complexity |
 | Verification token in state | Store token in aggregate state | Derive token from a deterministic function of event data | **Store in state** — token must be validated against what was issued; derivation would require the exact same inputs to be reproducible |
 | `evolve` on projection events | Projections use the same `evolve` | Projections have their own fold logic | **Own fold logic** — projections are optimised for reads and may aggregate across many events; conflating them with the write-side evolve creates coupling |

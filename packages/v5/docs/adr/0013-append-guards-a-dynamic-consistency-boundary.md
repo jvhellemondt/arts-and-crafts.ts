@@ -32,8 +32,8 @@ decision is appended against state it never saw.
   `LoadDomainEvents<TEvent, ResultAsync<DynamicConsistencyResult<TEvent>, GatewayFailure>>`
   is what its `load()` returns, and its `append()` fails with
   `AppendFailure = GatewayFailure | CONCURRENCY_CONFLICT`. Its `versions`
-  argument is optional, so a caller with no boundary to defend (today:
-  `InMemoryDecisionWriter`) can still append unconditionally.
+  argument is optional, so a caller with no boundary to defend can still
+  append unconditionally.
 
 ## Rationale
 
@@ -65,11 +65,11 @@ decision is appended against state it never saw.
 - `LoadDomainEvents` keeps its generic `TResult`, and its default is still
   `TEvent[]`. Implementations have to opt into `DynamicConsistencyResult`
   explicitly.
-- `PersistDecision.persist()` does not carry versions yet, so the example's
-  decision writer appends without a guard. It restamps the (unreachable)
-  conflict code as `GATEWAY_FAILURE` to keep `persist` answering in
-  `GatewayFailure` alone. The command handlers therefore do not defend their
-  boundary end-to-end yet.
+- The example's repository does not hand the loaded versions back to its
+  `append()` yet: it passes an empty map, which guards nothing (ADR-0010). It
+  restamps the (unreachable) conflict code as `GATEWAY_FAILURE` so the handler
+  answers in `GatewayFailure` alone. The command handlers therefore do not
+  defend their boundary end-to-end yet.
 
 ## Alternatives Considered
 
@@ -85,5 +85,5 @@ decision is appended against state it never saw.
 - `packages/v5/src/module/adapters/outbound/shapes/DynamicConsistencyResult.ts`
 - `packages/v5/src/module/adapters/outbound/capabilities/AppendToEventStore.ts`
 - `examples/v5/shared/adapters/outbound/EventStore.InMemory.ts`
-- ADR-0010: A Decision Persists Through One Writer
+- ADR-0010: The Command Handler Appends Through Its Repository; a Rejection Returns to the Caller
 - ADR-0011: A Portable Datasource

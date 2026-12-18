@@ -61,25 +61,6 @@ describe("decideOpenMembership", () => {
         },
       });
     });
-
-    it("should stage a NotifyUserToVerifyEmailV1 intent", () => {
-      const state = makeInitialState();
-      const command = makeCommand();
-      const decision = decideOpenMembership(state, command);
-
-      expect(decision.accepted).toBe(true);
-      if (!decision.accepted) return;
-
-      expect(decision.intents).toHaveLength(1);
-      expect(decision.intents[0]).toMatchObject({
-        type: "NotifyUserToVerifyEmail.v1",
-        kind: "intent",
-        payload: {
-          name: command.payload.name,
-          email: command.payload.email,
-        },
-      });
-    });
   });
 
   describe.each<{ status: DecisionState["status"] }>([{ status: "open" }])(
@@ -96,6 +77,7 @@ describe("decideOpenMembership", () => {
         expect(decision.rejection).toMatchObject({
           code: "MEMBERSHIP_ALREADY_EXISTS",
           reason: expect.any(String),
+          metadata: { ...command.metadata, causationId: command.id },
         });
       });
     },

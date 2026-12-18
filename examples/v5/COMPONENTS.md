@@ -17,40 +17,48 @@ examples/
 │   └── utils/        # Pure utility functions
 ├── modules/
 │   └── membership/
-│       ├── core/     # Domain model: value objects, events, intents
-│       ├── adapters/ # Module-level outbound adapters (relays)
+│       ├── core/     # Domain model: value objects, events
+│       ├── adapters/ # Module-level outbound adapters (event relays)
 │       └── useCases/ # Commands, queries, and policies
-└── shell/            # Application wiring and HTTP entrypoint
+└── shell/            # Application wiring and entrypoints (Hono, Lambda)
 ```
 
 ### How the layers compose
 
 ```
-HTTP Request
+HTTP request · webhook · new event in the EventStore
     │
     ▼
-Inbound Adapter (hono.ts / http.ts)
-  — validates input with Zod schema
-  — constructs a typed Command or Query
+Inbound Adapter (hono.ts / lambda.ts / eventStore.ts)
+  — validates input with a Zod schema
+  — constructs a typed Command or Query, or reads an event
+  — stages an Invalid or Failure in the Outbox (commands and policies)
     │
     ▼
 Handler (handler.ts)
   — loads DecisionState via Repository (commands)
     or loads Projection (queries)
   — calls decide() (commands only)
-  — stores events in EventStore (commands)
-  — stages intents in Outbox (commands)
+  — appends an accepted decision's events through the Repository (commands);
+    a rejection is returned to the inbound adapter, which stages it in the Outbox
+  — performs one side effect through an outbound port (policies)
     │
     ▼
-EventStore (append-only log)
-Outbox (pending intents)
+EventStore (accepted decisions only)
+Outbox (rejections, failures, invalid input)
 ProjectionStore (read model)
     │
     ▼
 Background workers
-  — IntentRelay: drains Outbox → intent handlers
+  — Policy subscriptions: EventStore → policy handler, each with its own checkpoint
   — Projector: advances read model from EventStore
 ```
+
+A use case is a command (decides, persists a `Decision`), a query (reads a
+projection) or a policy (reacts to an event or an external report with a side
+effect, decides nothing and appends no events). Only accepted decisions go into
+the event store; every bad outcome is staged in the outbox as it is, carrying
+the metadata of what caused it — see [ADR-0005](../../packages/v5/docs/adr/0005-policies-and-the-outcome-outbox.md).
 
 The domain layer (core/) never imports from infrastructure. All infrastructure flows through typed capability interfaces (`LoadDomainEvents`, `AppendToEventStore`, etc.) defined by the v5 library.
 
@@ -91,11 +99,13 @@ route.post("membership/open", sValidator("json", openMembershipSchema), async (c
 **What it is.** Defines `EmailGateway` — the contract for sending email — and `InMemoryEmailGateway`, a test-friendly implementation that collects sent messages in memory and supports fault simulation.
 
 **Responsibilities.**
-- `EmailGateway.send(message: EmailMessage)` — send a single email.
-- `InMemoryEmailGateway.sent` — public array of all messages that have been dispatched, useful in tests.
-- `SimulateFaults` — can be put in `"offline"` mode to make `send` throw, allowing tests to verify error-handling paths.
+- `EmailGateway.send(message: EmailMessage): ResultAsync<void, GatewayFailure>` — send a single email.
+- `EmailMessage.idempotencyKey` — a message whose key was already sent is not sent again, so a policy can retry safely.
+- `EmailMessage.tags` — `{ correlationId }`, handed to the provider and echoed back in its delivery and bounce reports.
+- `InMemoryEmailGateway.sent` — public array of all messages that have been sent, useful in tests.
+- `SimulateFaults` — can be put in `"offline"` mode to make `send` return a `GatewayFailure`, allowing tests to verify error-handling paths.
 
-**Why to use it.** Decouples intent handlers from a real email provider. In tests and local development the in-memory variant is used; in production it is swapped for a real SMTP or API-backed implementation that satisfies the same `EmailGateway` interface.
+**Why to use it.** Decouples policy handlers from a real email provider. In tests and local development the in-memory variant is used; in production it is swapped for a real SMTP or API-backed implementation that satisfies the same `EmailGateway` interface. The provider's own reports are the record of what was sent and delivered — there is no domain event for it.
 
 **How to use it.**
 
@@ -104,15 +114,16 @@ route.post("membership/open", sValidator("json", openMembershipSchema), async (c
 const emailGateway = new InMemoryEmailGateway();
 
 // usage in a policy handler
-await emailGateway.send({
-  to: intent.payload.email,
+emailGateway.send({
+  to: event.payload.email,
   subject: "Please verify your email",
-  body: `Hi ${intent.payload.name}, click to verify.`,
-  idempotencyKey: intent.id, // ensures at-most-once delivery at the gateway level
+  body: `Hi ${event.payload.name}, click to verify your email.`,
+  idempotencyKey: event.id,
+  tags: { correlationId: event.metadata.correlationId },
 });
 ```
 
-**Architecture fit.** Outbound adapter layer. Depended on by intent/policy handlers. The interface `EmailGateway` belongs to the application's port contracts; `InMemoryEmailGateway` is an adapter.
+**Architecture fit.** Outbound adapter layer. Depended on by policy handlers. The interface `EmailGateway` belongs to the application's port contracts; `InMemoryEmailGateway` is an adapter.
 
 ---
 
@@ -120,32 +131,28 @@ await emailGateway.send({
 
 **Type:** Outbound infrastructure — shared in-memory "database"
 
-**What it is.** `InMemoryDatasource` is the physical storage `InMemoryEventStore` and `InMemoryOutbox` read from and write to — `table name -> rows`, the in-memory stand-in for a single SQL connection with multiple tables. It starts in autocommit mode, like a real connection:
+**What it is.** `InMemoryDatasource` is the physical storage `InMemoryEventStore` and `InMemoryOutbox` read from and write to — `table name -> rows` (`event_store`, `event_tags`, `outbox`), the in-memory stand-in for a single SQL connection with multiple tables. It implements the library's `LoadTableRows` (`read`) and `StageTableRows` (`write`); a `write()` lands in the table immediately.
 
-- **Autocommit (default state)** — `write()` lands in the table immediately, exactly like a standalone in-memory adapter used on its own.
-- **`begin()`** opens a transaction — subsequent `write()`s only stage rows; nothing is visible via `read()` until `commit()` flushes every staged write at once, or `rollback()` discards them instead. Either way, the datasource returns to autocommit afterward.
+**Why to use it.** Pointing both stores at the same datasource lets a test, or the shell, look at everything the app wrote in one place. It does not make writes atomic: an accepted decision is one append to the event store, and a rejection is staged separately by the inbound adapter, so there is nothing to coordinate — see [ADR-0010](../../packages/v5/docs/adr/0010-the-command-handler-appends-through-its-repository.md).
 
-**Why to use it.** This is what makes atomic persistence possible at all: `InMemoryEventStore` and `InMemoryOutbox` never gained any special "transactional" methods of their own — they still just `append()`/`stage()`, exactly as before. What changed is that both can be pointed at the *same* `InMemoryDatasource`. `InMemoryTransactionalWriter` opens the transaction around its own coordinated write; a write made outside of that (e.g. staging a standalone rejection notification straight onto the shared outbox) still commits immediately, because the datasource isn't mid-transaction — see [ADR-0010](../../packages/v5/docs/adr/0010-events-and-intents-persist-atomically.md).
-
-Injecting a shared `InMemoryDatasource` doesn't change where the data lives — `InMemoryEventStore` and `InMemoryOutbox` are still entirely in-memory either way. All `InMemoryDatasource` is is a `Map<TableName, unknown[]>` living in process memory; passing the same instance into both stores just means they read/write the same `Map` instead of each owning its own. There's no external persistence involved in either case.
+Injecting a shared `InMemoryDatasource` doesn't change where the data lives — `InMemoryEventStore` and `InMemoryOutbox` are still entirely in-memory either way. All `InMemoryDatasource` is is a `Map<TableName, unknown[]>` living in process memory; passing the same instance into both stores just means they read/write the same `Map` instead of each owning its own.
 
 **How to use it.**
 
 ```ts
-// standalone use (default) — behaves exactly as before, no changes needed
+// standalone use (default) — each store owns its own datasource
 const eventStore = new InMemoryEventStore<MembershipEventV1>();
 
-// transactional use — shared datasource
+// shared datasource
 const datasource = new InMemoryDatasource();
 const eventStore = new InMemoryEventStore<MembershipEventV1>(datasource);
-const outbox = new InMemoryOutbox<MembershipIntents, OpenMembershipRejected>(datasource);
-const writer = new InMemoryTransactionalWriter(eventStore, outbox, datasource);
+const outbox = new InMemoryOutbox(datasource);
 
-// a rejection notification staged directly (outside persist()) commits right away
-await outbox.stage([rejectionNotification]);
+// read what was staged
+const rows = await datasource.read<OutboxRow>(OUTBOX_TABLE);
 ```
 
-**Architecture fit.** Outbound infrastructure layer, one level below `InMemoryEventStore`/`InMemoryOutbox`. Both stores are constructed against it; `InMemoryTransactionalWriter` additionally holds a direct reference to call `begin()`/`commit()`/`rollback()` around driving the two stores.
+**Architecture fit.** Outbound infrastructure layer, one level below `InMemoryEventStore`/`InMemoryOutbox`. Both stores are constructed against it.
 
 ---
 
@@ -183,98 +190,72 @@ const result = await eventStore.load([...]);
 eventStore.restore();
 ```
 
-**Architecture fit.** Outbound infrastructure layer. Consumed by `OpenMembershipRepository` (read side) and `ListMembershipsProjector` (read side); write access for `openMembership` goes through `InMemoryTransactionalWriter`. Pass the same `InMemoryDatasource` given to an `InMemoryOutbox` to have both participate in one atomic write.
+**Architecture fit.** Outbound infrastructure layer. Consumed by `OpenMembershipRepository` (loads decision state and appends accepted events) and `ListMembershipsProjector` (read side). The `sendVerificationEmail` policy reads it through `loadFrom`.
 
 ---
 
-### `shared/adapters/outbound/IntentRelay.ts`
+### `shared/adapters/outbound/CheckpointStore.InMemory.ts`
 
-**Type:** Outbound adapter — intent dispatcher
+**Type:** Outbound adapter — checkpoint store
 
-**What it is.** `IntentRelay<TIntent>` drains the outbox and dispatches each pending intent to its registered handler. It implements `RelayPendingIntents` from the v5 library.
+**What it is.** `InMemoryCheckpointStore` remembers the last global event position a subscriber has handled. It implements `LoadCheckpoint` and `AdvanceCheckpoint` (both returning `ResultAsync<…, GatewayFailure>`) and `SimulateFaults`.
 
-**Responsibilities.**
-- Loads a batch of pending intents from the outbox.
-- Looks up the correct `HandleIntent` implementation by `intent.type`.
-- Marks each intent as `dispatched` on success or `failed` (with the error message) on exception.
-- If no handler is registered for an intent type, marks it failed immediately rather than retrying forever.
-
-**Why to use it.** Provides at-least-once, ordered intent delivery from the transactional outbox to downstream handlers (email, notifications, etc.) without coupling the command handler to those side-effects.
+**Why to use it.** Every policy subscription reads the event store at its own pace, so each needs its own checkpoint. A subscription advances only after its side effect succeeded, so a failed event is read again on the next tick.
 
 **How to use it.**
 
 ```ts
-const handlers = new Map<string, HandleIntent<MembershipIntents>>([
-  ["NotifyUserToVerifyEmail.v1", new NotifyUserToVerifyEmailHandler(emailGateway)],
-]);
-const relay = new IntentRelay<MembershipIntents>(outbox, handlers);
-
-// called on a timer in main.ts
-setInterval(() => relay.relay(), 1000);
+const sendVerificationEmail = createSendVerificationEmailSubscription(
+  eventStore,
+  new InMemoryCheckpointStore(),
+  emailGateway,
+  outbox,
+);
 ```
 
-**Architecture fit.** Outbound adapter layer. `IntentRelay` depends on the `InMemoryOutbox` (or any outbox satisfying `LoadPendingIntents & MarkIntentDispatched & MarkIntentFailed`) and a map of intent handlers. It is wired up in `main.ts`.
+**Architecture fit.** Outbound adapter layer. One instance per subscription, constructed in `main.ts`.
 
 ---
 
 ### `shared/adapters/outbound/Outbox.InMemory.ts`
 
-**Type:** Outbound adapter — transactional outbox
+**Type:** Outbound adapter — outcome outbox
 
-**What it is.** `InMemoryOutbox<TIntent, TNotification>` is an implementation of the outbox pattern backed by an `InMemoryDatasource`. It stores intents and notifications as `OutboxEnvelope` entries with status tracking (`pending` / `dispatched` / `failed`).
+**What it is.** `InMemoryOutbox` is the message bus for bad outcomes, backed by an `InMemoryDatasource`. `stage(outcome)` takes a `Rejection`, a `Failure` or an `Invalid` carrying its `metadata`, and writes one `OutboxRow` — the outcome, an id and the time it was staged — to the `outbox` table.
 
 **Capabilities implemented:**
-- `StageIntents<TIntent>` — accept intents from command handlers.
-- `StageNotifications<TNotification>` — accept rejection notifications.
-- `LoadPendingIntents<TIntent>` — used by `IntentRelay`.
-- `MarkIntentDispatched` / `MarkIntentFailed` — used by `IntentRelay`.
-- `SimulateFaults` — `"offline"` mode returns `GatewayFailure` on every operation.
+- `StageOutcomes` (as `OutcomeOutbox`, see below) — accept outcomes from inbound adapters and policy handlers.
+- `SimulateFaults` — `"offline"` mode returns a `GatewayFailure` from `stage`.
 
-**Why to use it.** Decouples the command handler from side-effects. A background worker then delivers the intents asynchronously, making delivery reliable even if the worker crashes.
+The outbox is write-only for now: nothing reads or relays it yet.
+
+**Why to use it.** A bad outcome never goes into the event store, but it is still worth recording: who sent what that was rejected, which side effect failed, which input did not parse. Staging is best effort: each adapter drops a failure to stage and still returns the original outcome.
 
 **How to use it.**
 
 ```ts
-const outbox = new InMemoryOutbox<MembershipIntents, OpenMembershipRejected>(datasource);
+const outbox = new InMemoryOutbox(datasource);
 
-// staging directly (e.g. a standalone notification) — for events+intents
-// together, go through InMemoryTransactionalWriter instead, see below
-await outbox.stage(decision.intents);
-
-// mark as dispatched after successful delivery (done by IntentRelay)
-await outbox.markDispatched(intent.id);
+// in an inbound adapter: stage an Invalid or Failure, then return it as the error
+parseJsonBody(c).orElse((invalid) =>
+  outbox
+    .stage({ ...invalid, metadata })
+    .orElse(() => okAsync(undefined))
+    .andThen(() => errAsync(invalid)),
+);
 ```
 
-**Architecture fit.** Outbound adapter layer. Read side (`loadPending`/`markDispatched`/`markFailed`) is consumed by `IntentRelay`. Both write paths go through `InMemoryTransactionalWriter.persist()`, not `outbox.stage()` called directly by a handler: intents that must land atomically with the events they accompany go through the writer's transaction; a rejection notification has no atomicity partner, so the writer stages it directly on `outbox` outside a transaction, and it commits immediately (see `InMemoryDatasource.ts`).
+**Architecture fit.** Outbound adapter layer. Written to by every command inbound adapter (the rejection its handler returns), by every command and policy inbound adapter (invalid input and failures), and by `ReportEmailBounceHandler` (bounces). Query adapters do not stage.
 
 ---
 
-### `shared/adapters/outbound/TransactionalWriter.InMemory.ts`
+### `shared/adapters/outbound/OutcomeOutbox.ts`
 
-**Type:** Outbound adapter — atomic event + intent writer
+**Type:** Outbound port type
 
-**What it is.** `InMemoryTransactionalWriter<TCommand, TEvent, TIntent, TRejection, TNotification>` drives an `InMemoryEventStore` and an `InMemoryOutbox` — both constructed against the same `InMemoryDatasource` — and implements the library's `PersistDecision<TCommand, TEvent, TIntent, TRejection, TReturn>` capability. `persist(decision, command)` branches on `decision.accepted`:
+**What it is.** `OutcomeOutbox = StageOutcomes<StagedOutcome, ResultAsync<void, GatewayFailure>>`, with `StagedOutcome = Rejection | Failure | Invalid` — the library's `StageOutcomes` capability as the example types it.
 
-- **Accepted** — opens a transaction on the datasource, so `append()` and `stage()` only stage their writes for its duration; commits both together, or rolls both back if either failed. Either both the event and its intent become visible, or neither does — this is what makes ADR-0005's "same transaction" guarantee concrete, see [ADR-0010](../../packages/v5/docs/adr/0010-events-and-intents-persist-atomically.md) for the full design.
-- **Rejected** — builds a notification from `command` + `decision.rejection` via `v5-utils`'s `toRejectionNotification` and stages it directly (no transaction — nothing else needs to commit alongside it).
-
-The writer itself holds no data — it only coordinates `eventStore` and `outbox`, which are the ones actually backed by the shared `InMemoryDatasource`. Its `InMemory` prefix matches the naming convention of the adapters it composes, not because it stores anything of its own.
-
-**Why to use it.** Appending events and staging intents as two independent calls (even combined only for error reporting, e.g. via `ResultAsync.combineWithAllErrors`) allows one to succeed while the other fails — the event stream and the outbox drift out of sync with no way to detect it after the fact. This adapter closes that gap for the in-memory example.
-
-**How to use it.**
-
-```ts
-const datasource = new InMemoryDatasource();
-const eventStore = new InMemoryEventStore<MembershipEventV1>(datasource);
-const outbox = new InMemoryOutbox<MembershipIntents, OpenMembershipRejected>(datasource);
-const writer = new InMemoryTransactionalWriter(eventStore, outbox, datasource);
-
-// inside the command handler, for either branch of the decision
-await writer.persist(decision, command);
-```
-
-**Architecture fit.** Outbound adapter layer. Consumed by `OpenMembershipHandler` in place of separate `StageIntents`/`StageNotifications` outbox dependencies. `IntentRelay` still reads from `outbox` directly (`loadPending`/`markDispatched`/`markFailed`) — those read only committed rows, so a relay can never see an intent that was staged but rolled back.
+**Architecture fit.** Outbound port. The inbound adapters, `ReportEmailBounceHandler` and the shell depend on this type, not on `InMemoryOutbox`, so any outbox that stages outcomes can be passed in.
 
 ---
 
@@ -370,7 +351,7 @@ if (isFailure(result)) {
 
 **Type:** Type guard function
 
-**What it is.** Narrows a `Decision<TEvent, TIntent, TRejection>` to `Rejected<TRejection>` by checking `!value.accepted`.
+**What it is.** Narrows a `Decision<TEvent, TRejection>` to `Rejected<TRejection>` by checking `!value.accepted`.
 
 ```ts
 const decision = decideOpenMembership(state, command);
@@ -395,13 +376,12 @@ if (isRejection(decision)) {
 **What it is.** Creates and connects all infrastructure instances, wires them into the HTTP application, and starts background workers.
 
 **Responsibilities.**
-1. Instantiates shared infrastructure: `InMemoryEventStore`, `InMemoryOutbox`, `InMemoryTransactionalWriter` (composing the two for atomic event+intent writes), `InMemoryEmailGateway`, `InMemoryProjectionStore`.
-2. Builds the intent handler map and creates an `IntentRelay`.
+1. Instantiates shared infrastructure on one `InMemoryDatasource`: `InMemoryEventStore`, `InMemoryOutbox`, `InMemoryProjectionStore`.
+2. Creates the `sendVerificationEmail` subscription with its own `InMemoryCheckpointStore` and an `InMemoryEmailGateway`.
 3. Creates `ListMembershipsProjector`.
-4. Passes everything into `createHonoApp`.
-5. Starts two `setInterval` loops — one for `IntentRelay.relay()` (every 1 s) and one for `ListMembershipsProjector.tick()` (every 100 ms).
-6. Registers `SIGINT`/`SIGTERM` handlers that clear both timers.
-7. Exports `{ port: 3000, fetch: honoApp.fetch }` for Bun's HTTP server.
+4. Passes the event store, outbox and projection store into `createHonoApp`.
+5. Starts two `setInterval` loops — one for the `sendVerificationEmail` subscription (every 1 s, logging a failure) and one for `ListMembershipsProjector.tick()` (every 100 ms).
+6. Serves the app on port 3000 and registers `SIGINT`/`SIGTERM` handlers that clear both timers and close the server.
 
 **Architecture fit.** Shell layer — the single place where infrastructure is constructed and module concerns are composed. Nothing inside `modules/` or `shared/` imports from `shell/`.
 
@@ -411,13 +391,13 @@ if (isRejection(decision)) {
 
 **Type:** HTTP application factory
 
-**What it is.** `createHonoApp(eventStore, writer, listMembershipsProjectionLoader)` creates a Hono application with all middleware and routes registered. `writer` is the `PersistDecision` port (backed by `InMemoryTransactionalWriter` in `main.ts`) that the `openMembership` route uses to persist both an accepted and a rejected decision.
+**What it is.** `createHonoApp(eventStore, outbox, listMembershipsProjectionLoader)` creates a Hono application with all middleware and routes registered. The `openMembership` route loads from `eventStore` and appends accepted events to it; `outbox` is where the command and policy routes stage rejections, invalid input and failures.
 
 **Responsibilities.**
 - Applies production-grade middleware: `compress`, `cors`, `csrf`, `logger`, `requestId`, `secureHeaders`, `timeout(5000)`, `timing`, `trimTrailingSlash`.
-- Constructs `OpenMembershipRepository` from the event store.
-- Registers the `openMembership` command route via `createOpenMembershipInboundHonoAdapter`.
-- Registers the `listMemberships` query route via `createListMembershipsInboundHonoAdapter`.
+- Registers `POST /membership/open` via `createOpenMembershipHonoHandler`.
+- Registers `GET /memberships` via `createListMembershipsHonoHandler`.
+- Registers `POST /webhooks/email` — the email provider's delivery and bounce reports — via `createReportEmailBounceHonoHandler`.
 - Handles `404` and `500` with plain-text fallbacks.
 
 **Why to use it.** Separates HTTP concerns (middleware, routing) from wiring concerns (which adapters to use). Accepts the outbound ports as typed capability intersections rather than concrete classes, so the app can be tested with any conforming implementation.
@@ -497,35 +477,11 @@ The remaining event files (`AddressChangedV1`, `EmailChangedV1`, `EmailVerificat
 
 ---
 
-### `core/intents/` — Intents
-
-**Type:** `Intent` interface extensions
-
-**What it is.** An `Intent` is a command-like message that a domain decision stages for side-effects to be delivered outside the domain boundary. It extends `Intent<TType, TPayload>` from the v5 library and carries `kind: "intent"`, `commandId`, and `commandType` provenance fields.
-
-```ts
-// NotifyUserToVerifyEmail.ts
-export interface NotifyUserToVerifyEmailV1 extends Intent<
-  "NotifyUserToVerifyEmail.v1",
-  { email: string; name: string }
-> {}
-```
-
-**`core/intents/index.ts`** exports `MembershipIntents = NotifyUserToVerifyEmailV1`, the union of all intents the module can produce. `WelcomeNewUser.ts` is a stub.
-
-**Why intents, not events?** Events record what happened (past tense, immutable). Intents express what the domain wants to happen next (imperative, delivered at-least-once via the outbox). Intents are not appended to the event store; they are staged in the outbox and dispatched by a relay worker.
-
-**Architecture fit.** Core domain layer. Produced by `decide.ts` files, staged by handlers, consumed by policy handlers via `IntentRelay`.
-
----
-
 ## Membership Module — Outbound Relays
 
 ### `adapters/outbound/relays/events/membershipEventRelay.ts`
-### `adapters/outbound/relays/intents/sendEmailVerificationMailRelay.ts`
-### `adapters/outbound/relays/intents/sendWelcomeMailRelay.ts`
 
-**Status.** These files are empty stubs. They mark the intended location for module-level event relay adapters (e.g. publishing `MembershipOpened` as an integration event to a message broker) and intent relay adapters (sending welcome and verification emails). The `NotifyUserToVerifyEmail` policy handler (see below) is the only currently implemented intent handler.
+**Status.** An empty stub. It marks the intended location for a module-level event relay adapter (e.g. publishing `MembershipOpened` as an integration event to a message broker).
 
 ---
 
@@ -593,8 +549,8 @@ case "MembershipOpened.v1":
 
 **Logic:**
 1. Check `MembershipDoesNotAlreadyExist` specification against `state`.
-2. If rejected, return `{ accepted: false, rejection: { kind: "rejection", code: "MEMBERSHIP_ALREADY_EXISTS", ... } }`.
-3. If accepted, return `{ accepted: true, events: [MembershipOpenedV1], intents: [NotifyUserToVerifyEmailV1] }`.
+2. If rejected, return `{ accepted: false, rejection: { kind: "rejection", code: "MEMBERSHIP_ALREADY_EXISTS", ..., metadata } }`, with the command's metadata and the command's id as `causationId`.
+3. If accepted, return `{ accepted: true, events: [MembershipOpenedV1] }`. Sending the verification email is not part of the decision — the `sendVerificationEmail` policy reacts to the event.
 
 Key detail: the `MembershipOpenedV1` event is given **two** concerns:
 
@@ -615,14 +571,10 @@ This enforces that the same email address cannot be registered twice — the `Em
 
 **Type:** Decision type alias
 
-**What it is.** A named alias for the polymorphic `Decision` type from the v5 library, parameterised with the concrete event, intent, and rejection types for this use case:
+**What it is.** A named alias for the polymorphic `Decision` type from the v5 library, parameterised with the concrete event and rejection types for this use case:
 
 ```ts
-export type OpenMembershipDecision = Decision<
-  MembershipOpenedV1,
-  NotifyUserToVerifyEmailV1,
-  MembershipAlreadyExists
->;
+export type OpenMembershipDecision = Decision<MembershipOpenedV1, MembershipAlreadyExists>;
 ```
 
 **Why to use it.** Naming the decision type makes function signatures and test assertions readable and refactoring safe.
@@ -631,14 +583,11 @@ export type OpenMembershipDecision = Decision<
 
 ### `rejections/MembershipAlreadyExists.ts`
 
-**Type:** Rejection type + Notification type
+**Type:** Rejection type
 
-**What it is.** Defines two related types:
+**What it is.** `MembershipAlreadyExists extends Rejection<"MEMBERSHIP_ALREADY_EXISTS">` — the domain rejection returned by the decider when a duplicate is detected, carrying the command's metadata. The handler returns it, and the inbound adapter stages it in the outbox as it is.
 
-- `MembershipAlreadyExists extends Rejection<"MEMBERSHIP_ALREADY_EXISTS">` — the domain rejection returned by the decider when a duplicate is detected.
-- `OpenMembershipRejected extends Notification<"OpenMembershipRejected", ..., MembershipAlreadyExists>` — a notification staged in the outbox by `OpenMembershipHandler` on the rejected branch, to inform other systems that the command was rejected.
-
-**Why to use it.** Separates rejection (domain outcome) from notification (integration concern). The handler can stage a `Notification` for external consumers without mixing domain logic with messaging concerns.
+**Why to use it.** A typed rejection makes the decider's "no" exhaustive to handle and precise to report: the adapter maps its `code` to `409`, and the outbox records it without a second shape.
 
 ---
 
@@ -662,11 +611,12 @@ export class MembershipDoesNotAlreadyExist implements EvaluateCandidate<Decision
 
 ### `repository.ts`
 
-**Type:** Repository (read-only adapter for event-sourced decision state)
+**Type:** Repository (event-sourced decision state)
 
-**What it is.** `OpenMembershipRepository` bridges the event store and the decider. It implements only:
+**What it is.** `OpenMembershipRepository` bridges the event store and the decider. It:
 
-- `LoadDecisionState<MembershipEventV1, ResultAsync<DecisionState, GatewayFailure>>` — loads events for both the membership and email stream keys, then calls `evolveOpenMembership`.
+- implements `LoadDecisionState<MembershipEventV1, ResultAsync<DecisionState, GatewayFailure>>` — loads events for both the membership and email stream keys, then calls `evolveOpenMembership`;
+- appends the events of an accepted decision through `append(events)`, reporting any append failure, a lost race on the consistency boundary included, as a `GatewayFailure`.
 
 ```ts
 load(membershipId: string, email: string): ResultAsync<DecisionState, GatewayFailure> {
@@ -674,11 +624,21 @@ load(membershipId: string, email: string): ResultAsync<DecisionState, GatewayFai
     createStreamKey(ANCHOR_MEMBERSHIP, membershipId),
     createStreamKey("EmailRegistration", email),
   ];
-  return this.eventStore.load(streamKeys).map((events) => evolveOpenMembership(membershipId, events));
+  return this.eventStore
+    .load(streamKeys)
+    .map(({ events }) => evolveOpenMembership(membershipId, events));
+}
+
+append(events: MembershipEventV1[]): ResultAsync<void, GatewayFailure> {
+  return this.eventStore
+    .append(events, {})
+    .mapErr((failure): GatewayFailure => ({ ...failure, code: "GATEWAY_FAILURE" }));
 }
 ```
 
-**Why to use it.** The handler should not know about stream keys or event evolution — that is the repository's job. The repository is the single coupling point between the domain model and the event store for reads. It does **not** implement `StoreDomainEvents` — writing an accepted decision's events back is the transactional writer's job (see `TransactionalWriter.InMemory.ts` above and [ADR-0010](../../packages/v5/docs/adr/0010-events-and-intents-persist-atomically.md)), since it must happen atomically with staging the decision's intents, not as an independent repository call.
+The empty versions map guards nothing yet: the loaded versions are not handed back to the append (ADR-0013).
+
+**Why to use it.** The handler should not know about stream keys or event evolution — that is the repository's job. The repository is the single coupling point between the domain model and the event store, for reads and for the append — see [ADR-0010](../../packages/v5/docs/adr/0010-the-command-handler-appends-through-its-repository.md).
 
 ---
 
@@ -686,10 +646,10 @@ load(membershipId: string, email: string): ResultAsync<DecisionState, GatewayFai
 
 **Type:** Command handler
 
-**What it is.** `OpenMembershipHandler` implements `HandleCommand<OpenMembershipCommand, ResultAsync<OpenMembershipDecision, GatewayFailure>>`. It orchestrates the full command processing flow as one neverthrow chain, taking a single `writer` (`PersistDecision<OpenMembershipCommand, MembershipOpenedV1, NotifyUserToVerifyEmailV1, MembershipAlreadyExists, ResultAsync<void, GatewayFailure>>`) as its only persistence dependency:
+**What it is.** `OpenMembershipHandler` implements `HandleCommand<OpenMembershipCommand, ResultAsync<OpenMembershipDecision, GatewayFailure>>`. It orchestrates the full command processing flow as one neverthrow chain, with the repository as its only dependency:
 
 ```
-load state → decide → persist(decision, command) → return decision
+load state → decide → append the events if accepted → return decision
 ```
 
 ```ts
@@ -697,15 +657,19 @@ handle(command: OpenMembershipCommand): ResultAsync<OpenMembershipDecision, Gate
   return this.repository
     .load(command.payload.membershipId, command.payload.email)
     .map((state) => decideOpenMembership(state, command))
-    .andThen((decision) => this.writer.persist(decision, command).map(() => decision));
+    .andThen((decision) =>
+      decision.accepted
+        ? this.repository.append(decision.events).map(() => decision)
+        : okAsync(decision),
+    );
 }
 ```
 
-There's no branch on `decision.accepted` here — the writer's `persist()` handles both outcomes internally (atomic event+intent write for accepted, a staged rejection notification for rejected), so the handler stays a single unconditional chain regardless of which way the decision went.
+Only an accepted decision writes anything. A rejected decision is returned as it is, for the inbound adapter to stage and answer.
 
 **Return type contract:**
 - `Ok(decision)` where `decision.accepted` is `true` or `false` — both an accepted and a rejected decision are success values (ADR-009); the domain saying no is not an infrastructure error.
-- `Err(GatewayFailure)` — infrastructure failed, either at `load` or at the `persist` call. All gateways are called sequentially (never combined), so one `GatewayFailure` value is enough — see [ADR-0010](../../packages/v5/docs/adr/0010-events-and-intents-persist-atomically.md).
+- `Err(GatewayFailure)` — infrastructure failed, either at `load` or at `append`. All gateways are called sequentially (never combined), so one `GatewayFailure` value is enough — see [ADR-0010](../../packages/v5/docs/adr/0010-the-command-handler-appends-through-its-repository.md).
 
 ---
 
@@ -727,17 +691,20 @@ Keeping it as a separate file means it can be tested independently and imported 
 
 **Type:** Inbound HTTP adapter (Hono)
 
-**What it is.** `createOpenMembershipInboundHonoAdapter(handler)` creates a Hono sub-router for `POST /membership/open`.
+**What it is.** `createOpenMembershipHonoHandler(eventStore, outbox)` builds the repository and handler and returns the Hono route handler for `POST /membership/open`.
 
 **Responsibilities:**
-1. Validates the request body with `sValidator("json", openMembershipSchema)`.
-2. Reads `X-Correlation-ID` and `X-Request-ID` headers (generating UUIDs if absent).
-3. Generates a server-side `membershipId` (UUID v7).
-4. Constructs and dispatches the command.
-5. Maps the handler's return type to HTTP responses:
-   - `Rejection` → `404` with `{ accepted: false, code }`.
-   - Non-empty `GatewayFailure[]` → `500`.
-   - Empty `GatewayFailure[]` (success) → `202` with `{ accepted: true, id }`.
+1. Reads `X-Correlation-ID` and `X-Causation-ID` headers into the command's metadata.
+2. Parses the JSON body and validates it against `openMembershipSchema`.
+3. Constructs the command (with a server-side `membershipId`) and hands it to the handler.
+4. Stages the outcomes it meets in the outbox, best effort: the rejection the handler returns, as the decider made it, and a malformed body, a body that does not match the schema, or an infrastructure failure, with the request's metadata.
+5. Maps the outcome to an HTTP response:
+   - Accepted → `202` with `{ accepted: true, id }`.
+   - Rejected → `409` with `{ code, reason }`.
+   - Invalid → `400` with `{ code, reason }`.
+   - `GatewayFailure` → `503`.
+
+`adapters/inbound/lambda.ts` does the same for an API Gateway event.
 
 ---
 
@@ -749,7 +716,7 @@ The following command use cases follow the same file-per-responsibility pattern 
 
 **Files:** `command.ts`, `decide.ts`, `decision.ts`, `handler.ts`, `specifications/tosVersionMustBeKnown.ts`, `adapters/inbound/http.ts`
 
-**Business intent.** A member accepts a specific version of the terms of service. The decider checks that the ToS version is known (using `tosVersionMustBeKnown`) and produces a `TermsOfServiceAcceptedV1` event.
+**Purpose.** A member accepts a specific version of the terms of service. The decider checks that the ToS version is known (using `tosVersionMustBeKnown`) and produces a `TermsOfServiceAcceptedV1` event.
 
 ---
 
@@ -757,7 +724,7 @@ The following command use cases follow the same file-per-responsibility pattern 
 
 **Files:** `command.ts`, `decide.ts`, `decision.ts`, `handler.ts`, `specifications/{emailMustBeVerified, membershipIsNotAlreadyActive, termsMustBeAccepted}.ts`, `adapters/inbound/http.ts`
 
-**Business intent.** A membership transitions from `open` to `active`. Three specifications must all be satisfied simultaneously: email is verified, terms are accepted, and the membership is not already active.
+**Purpose.** A membership transitions from `open` to `active`. Three specifications must all be satisfied simultaneously: email is verified, terms are accepted, and the membership is not already active.
 
 ---
 
@@ -765,7 +732,7 @@ The following command use cases follow the same file-per-responsibility pattern 
 
 **Files:** `command.ts`, `decide.ts`, `decision.ts`, `handler.ts`, `adapters/inbound/http.ts`
 
-**Business intent.** Update the postal address for an active membership. Produces an `AddressChangedV1` event.
+**Purpose.** Update the postal address for an active membership. Produces an `AddressChangedV1` event.
 
 ---
 
@@ -773,7 +740,7 @@ The following command use cases follow the same file-per-responsibility pattern 
 
 **Files:** `command.ts`, `decide.ts`, `decision.ts`, `handler.ts`, `adapters/inbound/http.ts`
 
-**Business intent.** Change the email address on a membership. Invalidates any existing email verification (produces `EmailVerificationInvalidatedV1`) and stages an intent to notify the user to re-verify.
+**Purpose.** Change the email address on a membership. Invalidates any existing email verification (produces `EmailVerificationInvalidatedV1`); a policy then sends a verification email to the new address.
 
 ---
 
@@ -781,7 +748,7 @@ The following command use cases follow the same file-per-responsibility pattern 
 
 **Files:** `command.ts`, `decide.ts`, `decision.ts`, `handler.ts`, `adapters/inbound/http.ts`
 
-**Business intent.** Transition a membership to `closed`. Produces a `MembershipClosedV1` event.
+**Purpose.** Transition a membership to `closed`. Produces a `MembershipClosedV1` event.
 
 ---
 
@@ -789,30 +756,61 @@ The following command use cases follow the same file-per-responsibility pattern 
 
 **Files:** `command.ts`, `decide.ts`, `decision.ts`, `handler.ts`, `specifications/emailMustMatchCurrent.ts`, `adapters/inbound/http.ts`
 
-**Business intent.** Mark a member's email as verified using a verification token. The `emailMustMatchCurrent` specification ensures the token corresponds to the address currently on the membership.
+**Purpose.** Mark a member's email as verified using a verification token. The `emailMustMatchCurrent` specification ensures the token corresponds to the address currently on the membership.
 
 ---
 
-## Policy: `notifyUserToVerifyEmail`
+## Policy: `sendVerificationEmail`
 
-### `useCases/policies/notifyUserToVerifyEmail/handler.ts`
+A policy is an inbound adapter, a handler and an outbound adapter. It decides nothing, so it appends no events: its outcome is the side effect itself, or a failure staged in the outbox.
 
-**Type:** Policy handler (`HandleIntent<NotifyUserToVerifyEmailV1>`)
+### `useCases/policies/sendVerificationEmail/handler.ts`
 
-**What it is.** `NotifyUserToVerifyEmailHandler` reacts to the `NotifyUserToVerifyEmail.v1` intent by sending an email via `EmailGateway`. It uses `intent.id` as the idempotency key so that re-delivery of the same intent does not cause a duplicate email.
+**Type:** Policy handler (`HandleEvent<MembershipOpenedV1, ResultAsync<void, GatewayFailure>>`)
+
+**What it is.** `SendVerificationEmailHandler` reacts to `MembershipOpened.v1` by sending an email via `EmailGateway`. It uses the event's id as the idempotency key, so handling the same event twice does not send a second email, and tags the message with the event's correlation id.
 
 ```ts
-async handle(input: NotifyUserToVerifyEmailV1): Promise<void> {
-  await this.email.send({
-    to: input.payload.email,
+handle(event: MembershipOpenedV1): ResultAsync<void, GatewayFailure> {
+  return this.email.send({
+    to: event.payload.email,
     subject: "Please verify your email",
-    body: `Hi ${input.payload.name}, click to verify your email.`,
-    idempotencyKey: input.id,
+    body: `Hi ${event.payload.name}, click to verify your email.`,
+    idempotencyKey: event.id,
+    tags: { correlationId: event.metadata.correlationId },
   });
 }
 ```
 
-**Architecture fit.** Policy layer — sits between the outbox (infrastructure) and the email gateway (external system). Registered in `main.ts` against the intent type string `"NotifyUserToVerifyEmail.v1"` and invoked by `IntentRelay`.
+### `useCases/policies/sendVerificationEmail/adapters/inbound/eventStore.ts`
+
+**Type:** Inbound adapter — event-store subscription
+
+**What it is.** `createSendVerificationEmailSubscription(events, checkpoints, email, outbox, batchSize = 100)` returns a `tick()` that loads up to `batchSize` events after its checkpoint, hands every `MembershipOpened.v1` to the handler and advances the checkpoint past each event it handled.
+
+On a failure it stages the failure (with the event's metadata, and the event's id as `causationId`), stops, and keeps its checkpoint, so the event is retried on the next tick. `main.ts` calls `tick()` every second.
+
+---
+
+## Policy: `reportEmailBounce`
+
+### `useCases/policies/reportEmailBounce/report.ts`
+
+**Type:** Inbound schema
+
+**What it is.** `emailDeliveryReport` — a Zod discriminated union of the email provider's `delivered` and `bounced` reports, each with the report id, the message's idempotency key, the recipient and the tags the message was sent with.
+
+### `useCases/policies/reportEmailBounce/handler.ts`
+
+**Type:** Policy handler (`HandleEvent<EmailBounced, ResultAsync<void, GatewayFailure>>`)
+
+**What it is.** `ReportEmailBounceHandler` stages a bounce as a failure (`code: "EMAIL_BOUNCED"`) in the flow of the email it reports on: the `correlationId` comes from the report's tags, and the report's id is the `causationId`. A bounce is the provider's fact, not a decision, so it never becomes a domain event.
+
+### `useCases/policies/reportEmailBounce/adapters/inbound/hono.ts`
+
+**Type:** Inbound HTTP adapter (Hono) — webhook
+
+**What it is.** `createReportEmailBounceHonoHandler(outbox)` handles `POST /webhooks/email`. It parses the report, hands a bounce to the handler and ignores a delivery. It responds `204` on success, `400` on a report that does not parse (staged as an `Invalid` of `ReportEmailBounce`) and `503` when the outbox is down.
 
 ---
 
@@ -918,10 +916,12 @@ async handle(query): Promise<MembershipSummary[] | GatewayFailure> {
 |---------|-----------------|
 | Zod value objects with `.brand<"T">()` | `core/domain/*.ts` |
 | Stream keys as concurrency fences | `decide.ts`, `repository.ts`, `createStreamKey.ts` |
-| `Decision<TEvent, TIntent, TRejection>` discriminated union | `decide.ts`, `decision.ts`, `handler.ts` |
+| `Decision<TEvent, TRejection>` discriminated union | `decide.ts`, `decision.ts`, `handler.ts` |
 | `EvaluateCandidate` specifications | `specifications/*.ts` |
 | `GatewayFailure` returned instead of thrown | all handlers, repos, projectors |
-| Outbox pattern for side-effects | `InMemoryOutbox`, `IntentRelay`, `stage()` in handlers |
+| Outbox for bad outcomes (rejection, failure, invalid) | `InMemoryOutbox`, inbound adapters |
+| Policy = inbound adapter + handler + outbound adapter, no events | `useCases/policies/*` |
+| Checkpoint-based event-store subscription | `CheckpointStore.InMemory`, `sendVerificationEmail/adapters/inbound/eventStore.ts` |
 | Checkpoint-based projector | `ProjectionStore.InMemory`, `projector.ts` |
 | Inbound adapter = validator + command factory + HTTP mapping | `adapters/inbound/hono.ts` |
 | Command payload schema reused in HTTP schema | `schema.ts` (omit server-side fields) |

@@ -18,6 +18,7 @@ export function decideOpenMembership(
         kind: "rejection",
         reason: "Membership already exists",
         code: "MEMBERSHIP_ALREADY_EXISTS",
+        metadata: { ...command.metadata, causationId: command.id },
       },
     };
   }
@@ -44,18 +45,6 @@ export function decideOpenMembership(
           name: command.payload.name,
           email: command.payload.email,
         },
-        ...sharedProps,
-      },
-    ],
-    intents: [
-      {
-        kind: "intent",
-        type: "NotifyUserToVerifyEmail.v1",
-        payload: {
-          name: command.payload.name,
-          email: command.payload.email,
-        },
-        id: uuidv7(),
         ...sharedProps,
       },
     ],

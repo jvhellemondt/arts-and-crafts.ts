@@ -6,8 +6,8 @@ import {
 } from "@arts-and-crafts/v5-aws";
 import { parseSchema } from "@arts-and-crafts/v5-utils/adapters/inbound";
 import type {
+  AppendToEventStore,
   LoadDomainEvents,
-  PersistDecision,
 } from "@arts-and-crafts/v5/adapters/outbound/capabilities";
 import type {
   DynamicConsistencyResult,
@@ -15,43 +15,56 @@ import type {
 } from "@arts-and-crafts/v5/adapters/outbound/shapes";
 import type { Metadata } from "@arts-and-crafts/v5/core/shapes";
 import type { MembershipEventV1 } from "@examples/modules/membership/core/events/index.ts";
-import type { MembershipOpenedV1 } from "@examples/modules/membership/core/events/v1/MembershipOpenedV1.ts";
-import type { NotifyUserToVerifyEmailV1 } from "@examples/modules/membership/core/intents/v1/NotifyUserToVerifyEmail.ts";
-import type { MembershipAlreadyExists } from "../../rejections/MembershipAlreadyExists.ts";
-import { ResultAsync } from "neverthrow";
+import type { AppendFailure } from "@examples/shared/adapters/outbound/EventStore.InMemory.ts";
+import { ResultAsync, errAsync, okAsync } from "neverthrow";
+import type {
+  OutcomeOutbox,
+  StagedOutcome,
+} from "@examples/shared/adapters/outbound/OutcomeOutbox.ts";
 import { OpenMembershipHandler } from "../../handler.ts";
 import { OpenMembershipRepository } from "../../repository.ts";
-import { toOpenMembershipCommand, type OpenMembershipCommand } from "../../command.ts";
+import { toOpenMembershipCommand } from "../../command.ts";
 import { openMembershipSchema } from "./schema.ts";
 
 export function createOpenMembershipLambdaHandler(
   eventStore: LoadDomainEvents<
     MembershipEventV1,
     ResultAsync<DynamicConsistencyResult<MembershipEventV1>, GatewayFailure>
-  >,
-  writer: PersistDecision<
-    OpenMembershipCommand,
-    MembershipOpenedV1,
-    NotifyUserToVerifyEmailV1,
-    MembershipAlreadyExists,
-    ResultAsync<void, GatewayFailure>
-  >,
+  > &
+    AppendToEventStore<MembershipEventV1, ResultAsync<void, AppendFailure>>,
+  outbox: OutcomeOutbox,
 ) {
   const repository = new OpenMembershipRepository(eventStore);
-  const handler = new OpenMembershipHandler(repository, writer);
+  const handler = new OpenMembershipHandler(repository);
 
   return (event: APIGatewayProxyEventV2): Promise<APIGatewayProxyStructuredResultV2> => {
-    return ResultAsync.combine([
-      parseJsonBody(event).asyncAndThen(parseSchema(openMembershipSchema)),
-      correlationIdFromHeaders()(event),
-      causationIdFromHeaders()(event),
-    ])
-      .map(([payload, ...metadata]) => ({
-        payload,
-        metadata: metadata.reduce((acc, value) => Object.assign(acc, value), {}) as Metadata,
-      }))
-      .map(toOpenMembershipCommand)
-      .andThen((command) => handler.handle(command))
+    return ResultAsync.combine([correlationIdFromHeaders()(event), causationIdFromHeaders()(event)])
+      .map((parts): Metadata => Object.assign({}, ...parts))
+      .andThen((metadata) => {
+        const staged = <TOutcome extends StagedOutcome>(outcome: TOutcome) =>
+          outbox
+            .stage({ ...outcome, metadata })
+            .orElse(() => okAsync(undefined))
+            .andThen(() => errAsync(outcome));
+
+        return okAsync(event)
+          .andThen(parseJsonBody)
+          .orElse(staged)
+          .andThen((body) =>
+            parseSchema(openMembershipSchema)(body)
+              .map((payload) => toOpenMembershipCommand({ payload, metadata }))
+              .andThen((command) => handler.handle(command))
+              .andThen((decision) =>
+                decision.accepted
+                  ? okAsync(decision)
+                  : outbox
+                      .stage(decision.rejection)
+                      .orElse(() => okAsync(undefined))
+                      .map(() => decision),
+              )
+              .orElse(staged),
+          );
+      })
       .match(
         (decision): APIGatewayProxyStructuredResultV2 =>
           decision.accepted

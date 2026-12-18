@@ -11,7 +11,6 @@ import { trimTrailingSlash } from "hono/trailing-slash";
 import type {
   LoadDomainEvents,
   AppendToEventStore,
-  PersistDecision,
   LoadProjection,
 } from "@arts-and-crafts/v5/adapters/outbound/capabilities";
 import type {
@@ -19,15 +18,13 @@ import type {
   GatewayFailure,
 } from "@arts-and-crafts/v5/adapters/outbound/shapes";
 import type { AppendFailure } from "@examples/shared/adapters/outbound/EventStore.InMemory.ts";
-import type { MembershipAlreadyExists } from "@examples/modules/membership/useCases/commands/openMembership/rejections/MembershipAlreadyExists.ts";
 import type { MembershipEventV1 } from "@examples/modules/membership/core/events/index.ts";
-import type { MembershipOpenedV1 } from "@examples/modules/membership/core/events/v1/MembershipOpenedV1.ts";
-import type { NotifyUserToVerifyEmailV1 } from "@examples/modules/membership/core/intents/v1/NotifyUserToVerifyEmail.ts";
-import type { OpenMembershipCommand } from "@examples/modules/membership/useCases/commands/openMembership/command.ts";
 import type { ListMembershipsProjection } from "@examples/modules/membership/useCases/queries/listMemberships/projection.ts";
 import type { ResultAsync } from "neverthrow";
+import type { OutcomeOutbox } from "@examples/shared/adapters/outbound/OutcomeOutbox.ts";
 import { createOpenMembershipHonoHandler } from "@examples/modules/membership/useCases/commands/openMembership/adapters/inbound/hono.ts";
 import { createListMembershipsHonoHandler } from "@examples/modules/membership/useCases/queries/listMemberships/adapters/inbound/hono.ts";
+import { createReportEmailBounceHonoHandler } from "@examples/modules/membership/useCases/policies/reportEmailBounce/adapters/inbound/hono.ts";
 
 export function createHonoApp(
   eventStore: LoadDomainEvents<
@@ -35,13 +32,7 @@ export function createHonoApp(
     ResultAsync<DynamicConsistencyResult<MembershipEventV1>, GatewayFailure>
   > &
     AppendToEventStore<MembershipEventV1, ResultAsync<void, AppendFailure>>,
-  writer: PersistDecision<
-    OpenMembershipCommand,
-    MembershipOpenedV1,
-    NotifyUserToVerifyEmailV1,
-    MembershipAlreadyExists,
-    ResultAsync<void, GatewayFailure>
-  >,
+  outbox: OutcomeOutbox,
   listMembershipsProjectionLoader: LoadProjection<
     ListMembershipsProjection,
     ResultAsync<ListMembershipsProjection, GatewayFailure>
@@ -61,8 +52,9 @@ export function createHonoApp(
   );
 
   app
-    .post("membership/open", createOpenMembershipHonoHandler(eventStore, writer))
-    .get("memberships", createListMembershipsHonoHandler(listMembershipsProjectionLoader));
+    .post("membership/open", createOpenMembershipHonoHandler(eventStore, outbox))
+    .get("memberships", createListMembershipsHonoHandler(listMembershipsProjectionLoader))
+    .post("webhooks/email", createReportEmailBounceHonoHandler(outbox));
 
   app.notFound((c) => {
     return c.text("Not found", 404);

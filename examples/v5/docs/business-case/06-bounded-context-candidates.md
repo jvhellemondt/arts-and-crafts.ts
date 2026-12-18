@@ -13,7 +13,7 @@ Formally define the nine bounded contexts that emerged from the event storm and 
 ## Key Discoveries
 
 - The nine contexts split cleanly into **core**, **supporting**, and **generic** subdomains. The core contexts (Membership, Accreditation, CPD) contain the IDC's competitive advantage and warrant the most investment. Generic contexts (Notifications) should be kept thin and replaceable.
-- **Notifications is deliberately thin** — it knows nothing about business rules. It receives intents (what to send, to whom) and delivers them. All business decisions about *when* to send stay in the originating context.
+- **Notifications is deliberately thin** — it knows nothing about business rules. It receives delivery requests (what to send, to whom) from other contexts' policies and delivers them. All business decisions about *when* to send stay in the originating context.
 - **Public Registry is read-only** — it has no commands of its own. It is a projection maintained by consuming events from Membership and Accreditation. This makes it simple, fast, and independently deployable.
 - The **Payments BC boundary** was the most contested — see below.
 
@@ -31,7 +31,7 @@ Formally define the nine bounded contexts that emerged from the event storm and 
 
 **Domain events:** `MembershipOpened`, `EmailVerified`, `EmailVerificationInvalidated`, `TermsOfServiceAccepted`, `MembershipActivated`, `EmailChanged`, `AddressChanged`, `MembershipSuspended`, `MemberReinstated`, `MembershipClosed`, `MembershipRenewed`
 
-**Intents emitted:** `SendEmailVerificationMail`, `SendWelcomeMail`
+**Policies:** `SendVerificationEmail`, `SendWelcomeMail`
 
 **Upstream:** None (Membership is the root of the member identity graph)
 
@@ -131,9 +131,9 @@ Formally define the nine bounded contexts that emerged from the event storm and 
 
 ### 7. Notifications (Generic)
 
-**Responsibility:** Receiving delivery intents from other contexts and dispatching them via the appropriate channel (email, SMS, push). Tracking delivery status and handling failures.
+**Responsibility:** Receiving delivery requests from other contexts' policies and dispatching them via the appropriate channel (email, SMS, push). Tracking delivery status and handling failures.
 
-**Ubiquitous language:** Notification, Intent, Channel, Delivery Attempt, Bounce, Unsubscribe
+**Ubiquitous language:** Notification, Delivery Request, Channel, Delivery Attempt, Bounce, Unsubscribe
 
 **Core aggregate:** `Notification`
 
@@ -141,7 +141,7 @@ Formally define the nine bounded contexts that emerged from the event storm and 
 
 **Domain events:** `NotificationQueued`, `NotificationDelivered`, `NotificationFailed`, `NotificationBounced`, `MemberUnsubscribed`
 
-**Upstream:** All other contexts (receives intents via outbox relays)
+**Upstream:** All other contexts (receives delivery requests from their policies)
 
 **Downstream:** External email/SMS services
 

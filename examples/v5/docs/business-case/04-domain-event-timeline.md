@@ -23,11 +23,11 @@ Construct a single chronological timeline of domain events for a representative 
 
 ```
 T+0m     MembershipOpened           Alice registers with name and email
-T+0m     [Intent] NotifyUserToVerifyEmail
+T+0m     [Policy] SendVerificationEmail
 T+5m     EmailVerified              Alice clicks the verification link
 T+10m    TermsOfServiceAccepted     Alice accepts ToS v2024.1
 T+10m    MembershipActivated
-T+10m    [Intent] WelcomeNewUser
+T+10m    [Policy] SendWelcomeMail
 T+10m    MemberListedInRegistry
 
 T+2w     CPDActivitySubmitted       Alice logs attendance at a local meetup
@@ -40,7 +40,7 @@ T+4mo    CertificationAwarded       IDC Associate
 T+4mo    CertificationDisplayedOnProfile
 
 T+11mo   InvoiceRaised              Annual renewal invoice
-T+11mo   [Intent] SendRenewalNotice
+T+11mo   [Policy] SendRenewalNotice
 T+12mo   PaymentReceived
 T+12mo   MembershipRenewed
 
@@ -54,7 +54,7 @@ T+24mo   CPDPeriodClosed
 T+6mo    ChangeEmail command issued
 T+6mo    EmailChanged
 T+6mo    EmailVerificationInvalidated
-T+6mo    [Intent] SendEmailVerificationMail
+T+6mo    [Policy] SendVerificationEmail
 T+6mo    EmailVerified              Alice verifies new email
 ```
 

@@ -36,9 +36,9 @@ Define the integration patterns between the nine bounded contexts. For each rela
 |-----------|-------|
 | **Pattern** | Customer/Supplier |
 | **Direction** | Membership is upstream; Notifications is downstream |
-| **Contract** | Membership emits typed intents (`SendEmailVerificationMail`, `SendWelcomeMail`, `SendClosureNotice`) to the `IntentOutbox`. Notifications fulfils them via outbound adapters (relays). |
-| **Coupling** | Loose — Membership only knows the intent shape, not the delivery mechanism |
-| **Evolution** | New intent types can be added to Membership without changing Notifications' core; Notifications adds a new relay |
+| **Contract** | Membership's policies (`SendVerificationEmail`, `SendWelcomeMail`, `SendClosureNotice`) react to its domain events and hand typed delivery requests to Notifications through an outbound adapter. Notifications reports deliveries and bounces back. |
+| **Coupling** | Loose — Membership only knows the delivery request shape, not the delivery mechanism |
+| **Evolution** | New policies can be added to Membership without changing Notifications' core |
 
 ---
 
@@ -106,7 +106,7 @@ Define the integration patterns between the nine bounded contexts. For each rela
 |-----------|-------|
 | **Pattern** | Customer/Supplier |
 | **Direction** | Communications is upstream; Notifications is downstream |
-| **Contract** | Communications emits `SendNewsletterIntent`, `SendAnnouncementIntent` to the `IntentOutbox`. Notifications fulfils delivery. |
+| **Contract** | Communications' policies `SendNewsletter` and `SendAnnouncement` hand delivery requests to Notifications. Notifications fulfils delivery. |
 
 ---
 
@@ -170,7 +170,7 @@ graph TB
 |------|--------------|--------------|---------|
 | Payments ↔ Membership | Shared kernel for shared concepts | Separate models with ACL | **Separate models** — invoice and membership are distinct concepts; forced sharing would conflate them |
 | Conduct → Membership | Conduct writes directly to Membership's event store | Conduct publishes event; Membership consumes | **Publish + consume** — Membership owns its own event store; no context writes to another's store |
-| Notifications coupling | Each context sends email directly | All intents routed via Notifications BC | **Centrally routed** — single delivery contract, single retry strategy, single unsubscribe mechanism |
+| Notifications coupling | Each context sends email directly | All delivery requests routed via Notifications BC | **Centrally routed** — single delivery contract, single retry strategy, single unsubscribe mechanism |
 | Events → CPD | Events BC creates CPD activities | CPD subscribes to Events and decides independently | **CPD subscribes** — CPD decides what counts as a qualifying activity; Events BC has no CPD knowledge |
 
 ## What This Led To

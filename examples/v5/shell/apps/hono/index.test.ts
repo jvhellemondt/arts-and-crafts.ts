@@ -2,11 +2,8 @@ import { createHonoApp } from "./index.ts";
 import { InMemoryEventStore } from "@examples/shared/adapters/outbound/EventStore.InMemory.ts";
 import { InMemoryOutbox } from "@examples/shared/adapters/outbound/Outbox.InMemory.ts";
 import { InMemoryDatasource } from "@examples/shared/adapters/outbound/InMemoryDatasource.ts";
-import { InMemoryTransactionalWriter } from "@examples/shared/adapters/outbound/TransactionalWriter.InMemory.ts";
 import { InMemoryProjectionStore } from "@examples/shared/adapters/outbound/ProjectionStore.InMemory.ts";
 import type { MembershipEventV1 } from "@examples/modules/membership/core/events/index.ts";
-import type { MembershipIntents } from "@examples/modules/membership/core/intents/index.ts";
-import type { OpenMembershipRejected } from "@examples/modules/membership/useCases/commands/openMembership/rejections/MembershipAlreadyExists.ts";
 import {
   emptyProjection,
   type ListMembershipsProjection,
@@ -16,12 +13,11 @@ import {
 function buildApp() {
   const datasource = new InMemoryDatasource();
   const eventStore = new InMemoryEventStore<MembershipEventV1>(datasource);
-  const outbox = new InMemoryOutbox<MembershipIntents, OpenMembershipRejected>(datasource);
-  const writer = new InMemoryTransactionalWriter(eventStore, outbox, datasource);
+  const outbox = new InMemoryOutbox(datasource);
   const listMembershipsStore = new InMemoryProjectionStore<ListMembershipsProjection>(
     emptyProjection,
   );
-  const app = createHonoApp(eventStore, writer, listMembershipsStore);
+  const app = createHonoApp(eventStore, outbox, listMembershipsStore);
   return { app, eventStore, outbox, listMembershipsStore };
 }
 
@@ -118,5 +114,23 @@ describe("GET /memberships", () => {
     expect(res.status).toBe(503);
     const body = await res.json();
     expect(body.code).toBe("GATEWAY_FAILURE");
+  });
+});
+
+describe("POST /webhooks/email", () => {
+  it("returns 204 for a delivery report", async () => {
+    const { app } = buildApp();
+    const res = await app.request("/webhooks/email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        type: "delivered",
+        id: "report-1",
+        idempotencyKey: "event-1",
+        recipient: "john@example.com",
+        tags: { correlationId: "correlation-1" },
+      }),
+    });
+    expect(res.status).toBe(204);
   });
 });

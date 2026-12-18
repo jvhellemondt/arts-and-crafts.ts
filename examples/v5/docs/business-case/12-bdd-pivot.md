@@ -21,8 +21,10 @@ Translate the agreed command catalogue and state machine into executable BDD sce
 ```
 GIVEN: past events that establish the aggregate state
 WHEN:  the command under test
-THEN:  expected events + intents emitted, OR expected rejection
+THEN:  expected events emitted, OR expected rejection
 ```
+
+A command scenario asserts only the decision. The side effects that follow it — the verification email, the welcome mail, the registry listing — are policies, specified on their own in [Policy scenarios](#policy-scenarios).
 
 All scenarios use the following test fixtures:
 - `membershipId`: a valid UUIDv7
@@ -56,7 +58,6 @@ stateDiagram-v2
 GIVEN  no prior events (initial state)
 WHEN   OpenMembership { name: "Alice Practitioner", email: "alice@example.com" }
 THEN   MembershipOpened { membershipId, name, email, verificationToken }
-       [Intent] SendEmailVerificationMail { to: email, verificationToken }
 ```
 
 ### Scenario 1.2 — Rejection: membership already exists
@@ -161,8 +162,6 @@ GIVEN  MembershipOpened,
        TermsOfServiceAccepted { version: "v2024.1" }
 WHEN   ActivateMembership { membershipId }
 THEN   MembershipActivated
-       [Intent] SendWelcomeMail { to: email, name }
-       [Intent] ListMemberInRegistry { membershipId, name, email }
 ```
 
 ### Scenario 4.2 — Rejection: email not verified
@@ -221,7 +220,6 @@ GIVEN  MembershipOpened, EmailVerified
 WHEN   ChangeEmail { membershipId, newEmail: "alice.new@example.com" }
 THEN   EmailChanged { newEmail: "alice.new@example.com" }
        EmailVerificationInvalidated
-       [Intent] SendEmailVerificationMail { to: "alice.new@example.com", verificationToken }
 ```
 
 ### Scenario 5.2 — Happy path: email changed on active membership
@@ -231,7 +229,6 @@ GIVEN  MembershipOpened, EmailVerified, TermsOfServiceAccepted, MembershipActiva
 WHEN   ChangeEmail { membershipId, newEmail: "alice.new@example.com" }
 THEN   EmailChanged { newEmail: "alice.new@example.com" }
        EmailVerificationInvalidated
-       [Intent] SendEmailVerificationMail { to: "alice.new@example.com", verificationToken }
 ```
 
 ### Scenario 5.3 — Rejection: same email address
@@ -288,8 +285,6 @@ THEN   Rejected: MembershipClosed
 GIVEN  MembershipOpened
 WHEN   CloseMembership { membershipId }
 THEN   MembershipClosed
-       [Intent] SendClosureNotice { to: email }
-       [Intent] RemoveMemberFromRegistry { membershipId, after: 30 days }
 ```
 
 ### Scenario 7.2 — Happy path: active membership closed
@@ -298,8 +293,6 @@ THEN   MembershipClosed
 GIVEN  MembershipOpened, EmailVerified, TermsOfServiceAccepted, MembershipActivated
 WHEN   CloseMembership { membershipId }
 THEN   MembershipClosed
-       [Intent] SendClosureNotice { to: email }
-       [Intent] RemoveMemberFromRegistry { membershipId, after: 30 days }
 ```
 
 ### Scenario 7.3 — Happy path: suspended membership closed
@@ -308,8 +301,6 @@ THEN   MembershipClosed
 GIVEN  MembershipOpened, EmailVerified, TermsOfServiceAccepted, MembershipActivated, MembershipSuspended
 WHEN   CloseMembership { membershipId }
 THEN   MembershipClosed
-       [Intent] SendClosureNotice { to: email }
-       [Intent] RemoveMemberFromRegistry { membershipId, after: 30 days }
 ```
 
 ### Scenario 7.4 — Rejection: membership already closed
@@ -327,6 +318,45 @@ GIVEN  no prior events (initial state)
 WHEN   CloseMembership { membershipId }
 THEN   Rejected: MembershipNotFound
 ```
+
+---
+
+## Policy scenarios
+
+A policy decides nothing, so its scenario has no command and no events to expect:
+
+```
+GIVEN: the event the policy reacts to
+WHEN:  the policy handles it
+THEN:  the side effect, OR a failure staged in the outbox
+```
+
+### Scenario 8.1 — `SendVerificationEmail`: email sent once
+
+```
+GIVEN  MembershipOpened { membershipId, name, email, verificationToken }
+WHEN   SendVerificationEmail handles it
+THEN   a verification email to email, keyed by the event's id
+```
+
+### Scenario 8.2 — `SendVerificationEmail`: email service unavailable
+
+```
+GIVEN  MembershipOpened, and the email service is down
+WHEN   SendVerificationEmail handles it
+THEN   Failure staged, caused by MembershipOpened
+       the checkpoint stays, so the next tick retries it
+```
+
+### Scenario 8.3 — `ReportEmailBounce`: bounce reported
+
+```
+GIVEN  a bounce report from the email service for a verification email
+WHEN   ReportEmailBounce handles it
+THEN   Failure staged { code: EMAIL_BOUNCED }, in the flow of the email
+```
+
+The same shape covers `SendWelcomeMail` and `ListMemberInRegistry` on `MembershipActivated`, `SendVerificationEmail` on `EmailChanged`, and `SendClosureNotice` and `RemoveMemberFromRegistry` on `MembershipClosed`.
 
 ---
 
