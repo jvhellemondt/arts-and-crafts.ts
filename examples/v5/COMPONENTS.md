@@ -18,7 +18,6 @@ examples/
 ├── modules/
 │   └── membership/
 │       ├── core/     # Domain model: value objects, events
-│       ├── adapters/ # Module-level outbound adapters (event relays)
 │       └── useCases/ # Commands, queries, and policies
 └── shell/            # Application wiring and entrypoints (Hono, Lambda)
 ```
@@ -474,14 +473,6 @@ The remaining event files (`AddressChangedV1`, `EmailChangedV1`, `EmailVerificat
 **Naming convention.** Event types use dot-notation versioning: `"MembershipOpened.v1"`. The `v1` suffix enables schema evolution — a future breaking change becomes `v2` and can be handled alongside `v1` in the same `switch`.
 
 **Architecture fit.** Core domain layer. Events are produced by `decide.ts` files and consumed by `evolve.ts` and `projection.ts` files.
-
----
-
-## Membership Module — Outbound Relays
-
-### `adapters/outbound/relays/events/membershipEventRelay.ts`
-
-**Status.** An empty stub. It marks the intended location for a module-level event relay adapter (e.g. publishing `MembershipOpened` as an integration event to a message broker).
 
 ---
 
