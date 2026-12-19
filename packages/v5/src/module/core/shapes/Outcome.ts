@@ -11,10 +11,13 @@ import type { Metadata } from "./Metadata.ts";
  * - `Failure`   — an unexpected fault outside the domain's control (infra).
  * - `Invalid`   — a malformed request that never reached the domain.
  *
- * `Outcome` carries no `kind` of its own; each variant adds the tag that
- * discriminates it at runtime.
+ * `Outcome`'s `kind` is any of the three tags, so code that takes any outcome
+ * can still tell which one it has; each variant narrows it to its own tag,
+ * which discriminates `Rejection | Failure | Invalid` at runtime. Where the
+ * metadata is required, the outcome is a `WithMetadata<…>`.
  */
 export interface Outcome<TCode = string> {
+  readonly kind: "rejection" | "failure" | "invalid";
   readonly code: TCode;
   readonly reason: string;
   readonly metadata?: Metadata;

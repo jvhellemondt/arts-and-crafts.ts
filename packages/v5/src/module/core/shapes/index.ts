@@ -6,3 +6,4 @@ export * from "./Metadata.ts";
 export * from "./Outcome.ts";
 export * from "./Rejection.ts";
 export * from "./WithIdentifier.ts";
+export * from "./WithMetadata.ts";

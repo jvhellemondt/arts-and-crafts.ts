@@ -1,12 +1,10 @@
-import type { Failure } from "../../../core/shapes/Failure.ts";
-import type { Invalid } from "../../../core/shapes/Invalid.ts";
-import type { Metadata } from "../../../core/shapes/Metadata.ts";
-import type { Rejection } from "../../../core/shapes/Rejection.ts";
+import type { Outcome } from "../../../core/shapes/Outcome.ts";
+import type { WithMetadata } from "../../../core/shapes/WithMetadata.ts";
 import type { GatewayFailure } from "../shapes/GatewayFailure.ts";
 
 export interface StageOutcomes<
-  TOutcome extends Rejection | Failure | Invalid = Rejection | Failure | Invalid,
+  TOutcome extends Outcome = Outcome,
   TResult = Promise<void | GatewayFailure>,
 > {
-  stage(outcome: TOutcome & { readonly metadata: Metadata }): TResult;
+  stage(outcome: WithMetadata<TOutcome>): TResult;
 }

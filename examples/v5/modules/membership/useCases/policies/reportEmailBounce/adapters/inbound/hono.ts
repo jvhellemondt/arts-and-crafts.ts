@@ -7,36 +7,37 @@ import {
 import { parseSchema } from "@arts-and-crafts/v5-utils/adapters/inbound";
 import type { Metadata } from "@arts-and-crafts/v5/core/shapes";
 import { ResultAsync, errAsync, okAsync } from "neverthrow";
-import type {
-  OutcomeOutbox,
-  StagedOutcome,
-} from "@examples/shared/adapters/outbound/OutcomeOutbox.ts";
+import type { Outbox } from "@examples/shared/adapters/outbound/Outbox.ts";
 import { ReportEmailBounceHandler } from "../../handler.ts";
 import { emailDeliveryReport } from "../../report.ts";
 
-export function createReportEmailBounceHonoHandler(outbox: OutcomeOutbox) {
+export function createReportEmailBounceHonoHandler(outbox: Outbox) {
   const handler = new ReportEmailBounceHandler(outbox);
 
   return (c: Context) => {
     return ResultAsync.combine([correlationIdFromHeaders()(c), causationIdFromHeaders()(c)])
       .map((parts): Metadata => Object.assign({}, ...parts))
-      .andThen((metadata) => {
-        const staged = <TOutcome extends StagedOutcome>(outcome: TOutcome) =>
-          outbox
-            .stage({ ...outcome, metadata })
-            .orElse(() => okAsync(undefined))
-            .andThen(() => errAsync(outcome));
-
-        return parseJsonBody(c)
-          .orElse(staged)
+      .andThen((metadata) =>
+        parseJsonBody(c)
+          .orElse((invalid) =>
+            outbox
+              .stage({ ...invalid, metadata })
+              .orElse(() => okAsync(undefined))
+              .andThen(() => errAsync(invalid)),
+          )
           .andThen((body) =>
             parseSchema(emailDeliveryReport)(body)
               .andThen((report) =>
                 report.type === "bounced" ? handler.handle(report) : okAsync(undefined),
               )
-              .orElse(staged),
-          );
-      })
+              .orElse((outcome) =>
+                outbox
+                  .stage({ ...outcome, metadata })
+                  .orElse(() => okAsync(undefined))
+                  .andThen(() => errAsync(outcome)),
+              ),
+          ),
+      )
       .match(
         () => c.body(null, 204),
         (error) => {

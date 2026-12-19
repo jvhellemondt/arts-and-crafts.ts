@@ -86,8 +86,8 @@ Whoever meets a bad outcome stages it, as it is, through `StageOutcomes`:
 
 Query adapters do not stage anything, so a read stays free of writes.
 
-`stage(outcome)` takes the `Rejection`, `Failure` or `Invalid` itself
-(ADR-0009), and requires its `metadata`. Its `causationId` is the id of what
+`stage(outcome)` takes the `Rejection`, `Failure` or `Invalid` itself, as a
+`WithMetadata<Outcome>` (ADR-0009), so its `metadata` is required. Its `causationId` is the id of what
 caused the outcome: the rejected command, the request, the triggering event or
 the callback. `correlationId` carries the flow across all of them.
 

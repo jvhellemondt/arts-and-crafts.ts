@@ -1,9 +1,9 @@
-import type { Invalid, Metadata } from "@arts-and-crafts/v5/core/shapes";
+import type { Invalid, WithMetadata } from "@arts-and-crafts/v5/core/shapes";
 import { InMemoryOutbox, type OutboxRow } from "./Outbox.InMemory.ts";
 import { InMemoryDatasource, OUTBOX_TABLE } from "./InMemoryDatasource.ts";
 import { randomUUID } from "node:crypto";
 
-const makeInvalid = (code: string): Invalid & { readonly metadata: Metadata } => ({
+const makeInvalid = (code: string): WithMetadata<Invalid> => ({
   kind: "invalid",
   code,
   reason: "The candidate did not match the schema",
