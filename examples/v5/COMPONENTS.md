@@ -581,16 +581,6 @@ export type OpenMembershipDecision = Decision<MembershipOpenedV1, MembershipAlre
 
 ---
 
-### `rejections/MembershipAlreadyExists.ts`
-
-**Type:** Rejection type
-
-**What it is.** `MembershipAlreadyExists extends Rejection<"MEMBERSHIP_ALREADY_EXISTS">` — the domain rejection returned by the decider when a duplicate is detected, carrying the command's metadata. The handler returns it, and the inbound adapter stages it in the outbox as it is.
-
-**Why to use it.** A typed rejection makes the decider's "no" exhaustive to handle and precise to report: the adapter maps its `code` to `409`, and the outbox records it without a second shape.
-
----
-
 ### `specifications/MembershipDoesNotAlreadyExist.ts`
 
 **Type:** Specification (`EvaluateCandidate<DecisionState>`)
@@ -606,6 +596,18 @@ export class MembershipDoesNotAlreadyExist implements EvaluateCandidate<Decision
 ```
 
 **Why to use it.** Named specifications make business rules explicit, self-documenting, and independently testable. The `EvaluateCandidate` interface allows the same specification to be composed or reused across multiple deciders without duplication.
+
+---
+
+### `specifications/MembershipDoesNotAlreadyExist.rejection.ts`
+
+**Type:** Rejection type
+
+**What it is.** `MembershipAlreadyExists extends WithMetadata<Rejection<"MEMBERSHIP_ALREADY_EXISTS">>` — the rejection the decider returns when `MembershipDoesNotAlreadyExist` is not satisfied, carrying the command's metadata. The handler returns it, and the inbound adapter stages it in the outbox as it is.
+
+It sits next to its specification because that specification always has this rejection. The specification does not import it: the decider evaluates the specification and builds the rejection — see [ADR-0014](../../packages/v5/docs/adr/0014-a-rejection-is-colocated-with-its-specification.md).
+
+**Why to use it.** A typed rejection makes the decider's "no" exhaustive to handle and precise to report: the adapter maps its `code` to `409`, and the outbox records it without a second shape.
 
 ---
 
@@ -714,7 +716,7 @@ The following command use cases follow the same file-per-responsibility pattern 
 
 ### `acceptTermsOfService`
 
-**Files:** `command.ts`, `decide.ts`, `decision.ts`, `handler.ts`, `specifications/tosVersionMustBeKnown.ts`, `adapters/inbound/http.ts`
+**Files:** `command.ts`, `decide.ts`, `decision.ts`, `handler.ts`, `specifications/tosVersionMustBeKnown{,.rejection}.ts`, `adapters/inbound/http.ts`
 
 **Purpose.** A member accepts a specific version of the terms of service. The decider checks that the ToS version is known (using `tosVersionMustBeKnown`) and produces a `TermsOfServiceAcceptedV1` event.
 
@@ -722,7 +724,7 @@ The following command use cases follow the same file-per-responsibility pattern 
 
 ### `activateMembership`
 
-**Files:** `command.ts`, `decide.ts`, `decision.ts`, `handler.ts`, `specifications/{emailMustBeVerified, membershipIsNotAlreadyActive, termsMustBeAccepted}.ts`, `adapters/inbound/http.ts`
+**Files:** `command.ts`, `decide.ts`, `decision.ts`, `handler.ts`, `specifications/{emailMustBeVerified, membershipIsNotAlreadyActive, termsMustBeAccepted}{,.rejection}.ts`, `adapters/inbound/http.ts`
 
 **Purpose.** A membership transitions from `open` to `active`. Three specifications must all be satisfied simultaneously: email is verified, terms are accepted, and the membership is not already active.
 
@@ -754,7 +756,7 @@ The following command use cases follow the same file-per-responsibility pattern 
 
 ### `verifyEmail`
 
-**Files:** `command.ts`, `decide.ts`, `decision.ts`, `handler.ts`, `specifications/emailMustMatchCurrent.ts`, `adapters/inbound/http.ts`
+**Files:** `command.ts`, `decide.ts`, `decision.ts`, `handler.ts`, `specifications/emailMustMatchCurrent{,.rejection}.ts`, `adapters/inbound/http.ts`
 
 **Purpose.** Mark a member's email as verified using a verification token. The `emailMustMatchCurrent` specification ensures the token corresponds to the address currently on the membership.
 
@@ -917,7 +919,7 @@ async handle(query): Promise<MembershipSummary[] | GatewayFailure> {
 | Zod value objects with `.brand<"T">()` | `core/domain/*.ts` |
 | Stream keys as concurrency fences | `decide.ts`, `repository.ts`, `createStreamKey.ts` |
 | `Decision<TEvent, TRejection>` discriminated union | `decide.ts`, `decision.ts`, `handler.ts` |
-| `EvaluateCandidate` specifications | `specifications/*.ts` |
+| `EvaluateCandidate` specifications, each with its rejection | `specifications/*.ts`, `specifications/*.rejection.ts` |
 | `GatewayFailure` returned instead of thrown | all handlers, repos, projectors |
 | Outbox for bad outcomes (rejection, failure, invalid) | `InMemoryOutbox`, inbound adapters |
 | Policy = inbound adapter + handler + outbound adapter, no events | `useCases/policies/*` |
