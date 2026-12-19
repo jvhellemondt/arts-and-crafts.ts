@@ -17,7 +17,7 @@ import type { Metadata } from "@arts-and-crafts/v5/core/shapes";
 import type { MembershipEventV1 } from "@examples/modules/membership/core/events/index.ts";
 import type { AppendFailure } from "@examples/shared/adapters/outbound/EventStore.InMemory.ts";
 import { ResultAsync, errAsync, okAsync } from "neverthrow";
-import type { OutcomeOutbox } from "@examples/shared/adapters/outbound/OutcomeOutbox.ts";
+import type { Outbox } from "@examples/shared/adapters/outbound/Outbox.ts";
 import { OpenMembershipHandler } from "../../handler.ts";
 import { OpenMembershipRepository } from "../../repository.ts";
 import { toOpenMembershipCommand } from "../../command.ts";
@@ -29,7 +29,7 @@ export function createOpenMembershipLambdaHandler(
     ResultAsync<DynamicConsistencyResult<MembershipEventV1>, GatewayFailure>
   > &
     AppendToEventStore<MembershipEventV1, ResultAsync<void, AppendFailure>>,
-  outbox: OutcomeOutbox,
+  outbox: Outbox,
 ) {
   const repository = new OpenMembershipRepository(eventStore);
   const handler = new OpenMembershipHandler(repository);

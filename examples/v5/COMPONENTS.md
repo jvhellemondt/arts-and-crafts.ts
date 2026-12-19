@@ -224,7 +224,7 @@ const sendVerificationEmail = createSendVerificationEmailSubscription(
 **What it is.** `InMemoryOutbox` is the message bus for bad outcomes, backed by an `InMemoryDatasource`. `stage(outcome)` takes a `Rejection`, a `Failure` or an `Invalid` carrying its `metadata`, and writes one `OutboxRow` — the outcome, an id and the time it was staged — to the `outbox` table.
 
 **Capabilities implemented:**
-- `StageOutcomes` (as `OutcomeOutbox`, see below) — accept outcomes from inbound adapters and policy handlers.
+- `StageOutcomes` (as `Outbox`, see below) — accept outcomes from inbound adapters and policy handlers.
 - `SimulateFaults` — `"offline"` mode returns a `GatewayFailure` from `stage`.
 
 The outbox is write-only for now: nothing reads or relays it yet.
@@ -249,11 +249,11 @@ parseJsonBody(c).orElse((invalid) =>
 
 ---
 
-### `shared/adapters/outbound/OutcomeOutbox.ts`
+### `shared/adapters/outbound/Outbox.ts`
 
 **Type:** Outbound port type
 
-**What it is.** `OutcomeOutbox = StageOutcomes<Rejection | Failure | Invalid, ResultAsync<void, GatewayFailure>>` — the library's `StageOutcomes` capability as the example types it.
+**What it is.** `Outbox = StageOutcomes<Rejection | Failure | Invalid, ResultAsync<void, GatewayFailure>>` — the library's `StageOutcomes` capability as the example types it.
 
 **Architecture fit.** Outbound port. The inbound adapters, `ReportEmailBounceHandler` and the shell depend on this type, not on `InMemoryOutbox`, so any outbox that stages outcomes can be passed in.
 

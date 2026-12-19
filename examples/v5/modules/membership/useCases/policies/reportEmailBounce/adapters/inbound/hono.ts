@@ -7,11 +7,11 @@ import {
 import { parseSchema } from "@arts-and-crafts/v5-utils/adapters/inbound";
 import type { Metadata } from "@arts-and-crafts/v5/core/shapes";
 import { ResultAsync, errAsync, okAsync } from "neverthrow";
-import type { OutcomeOutbox } from "@examples/shared/adapters/outbound/OutcomeOutbox.ts";
+import type { Outbox } from "@examples/shared/adapters/outbound/Outbox.ts";
 import { ReportEmailBounceHandler } from "../../handler.ts";
 import { emailDeliveryReport } from "../../report.ts";
 
-export function createReportEmailBounceHonoHandler(outbox: OutcomeOutbox) {
+export function createReportEmailBounceHonoHandler(outbox: Outbox) {
   const handler = new ReportEmailBounceHandler(outbox);
 
   return (c: Context) => {

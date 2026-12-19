@@ -21,7 +21,7 @@ import type { AppendFailure } from "@examples/shared/adapters/outbound/EventStor
 import type { MembershipEventV1 } from "@examples/modules/membership/core/events/index.ts";
 import type { ListMembershipsProjection } from "@examples/modules/membership/useCases/queries/listMemberships/projection.ts";
 import type { ResultAsync } from "neverthrow";
-import type { OutcomeOutbox } from "@examples/shared/adapters/outbound/OutcomeOutbox.ts";
+import type { Outbox } from "@examples/shared/adapters/outbound/Outbox.ts";
 import { createOpenMembershipHonoHandler } from "@examples/modules/membership/useCases/commands/openMembership/adapters/inbound/hono.ts";
 import { createListMembershipsHonoHandler } from "@examples/modules/membership/useCases/queries/listMemberships/adapters/inbound/hono.ts";
 import { createReportEmailBounceHonoHandler } from "@examples/modules/membership/useCases/policies/reportEmailBounce/adapters/inbound/hono.ts";
@@ -32,7 +32,7 @@ export function createHonoApp(
     ResultAsync<DynamicConsistencyResult<MembershipEventV1>, GatewayFailure>
   > &
     AppendToEventStore<MembershipEventV1, ResultAsync<void, AppendFailure>>,
-  outbox: OutcomeOutbox,
+  outbox: Outbox,
   listMembershipsProjectionLoader: LoadProjection<
     ListMembershipsProjection,
     ResultAsync<ListMembershipsProjection, GatewayFailure>

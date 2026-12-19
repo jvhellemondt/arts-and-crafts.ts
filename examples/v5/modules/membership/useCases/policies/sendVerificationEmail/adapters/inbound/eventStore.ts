@@ -6,7 +6,7 @@ import type {
 import type { GatewayFailure, StoredEvent } from "@arts-and-crafts/v5/adapters/outbound/shapes";
 import type { MembershipEventV1 } from "@examples/modules/membership/core/events/index.ts";
 import type { EmailGateway } from "@examples/shared/adapters/outbound/EmailGateway.ts";
-import type { OutcomeOutbox } from "@examples/shared/adapters/outbound/OutcomeOutbox.ts";
+import type { Outbox } from "@examples/shared/adapters/outbound/Outbox.ts";
 import { type ResultAsync, errAsync, okAsync } from "neverthrow";
 import { v7 as uuidv7 } from "uuid";
 import { SendVerificationEmailHandler } from "../../handler.ts";
@@ -21,7 +21,7 @@ export function createSendVerificationEmailSubscription(
   >,
   checkpoints: Checkpoints,
   email: EmailGateway,
-  outbox: OutcomeOutbox,
+  outbox: Outbox,
   batchSize = 100,
 ) {
   const handler = new SendVerificationEmailHandler(email);

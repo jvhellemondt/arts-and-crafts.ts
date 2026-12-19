@@ -7,7 +7,7 @@ import type { Failure, Invalid, Metadata, Rejection } from "@arts-and-crafts/v5/
 import { type ResultAsync, errAsync } from "neverthrow";
 import { v7 as uuidv7 } from "uuid";
 import { OUTBOX_TABLE, InMemoryDatasource } from "./InMemoryDatasource.ts";
-import type { OutcomeOutbox } from "./OutcomeOutbox.ts";
+import type { Outbox } from "./Outbox.ts";
 
 export type OutboxRow = {
   readonly id: string;
@@ -15,7 +15,7 @@ export type OutboxRow = {
   readonly outcome: (Rejection | Failure | Invalid) & { readonly metadata: Metadata };
 };
 
-export class InMemoryOutbox implements OutcomeOutbox, SimulateFaults {
+export class InMemoryOutbox implements Outbox, SimulateFaults {
   private simulation?: FaultSimulationMode;
 
   constructor(private readonly datasource: InMemoryDatasource = new InMemoryDatasource()) {}
