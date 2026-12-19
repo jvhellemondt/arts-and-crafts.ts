@@ -71,7 +71,6 @@ examples/v5/
 ├── modules/
 │   └── membership/
 │       ├── core/     # Domain model: value objects, events
-│       ├── adapters/ # Module-level outbound adapters (event relays)
 │       └── useCases/ # Commands, queries, and policies
 └── shell/            # Application wiring and entrypoints (Hono, Lambda)
 ```
