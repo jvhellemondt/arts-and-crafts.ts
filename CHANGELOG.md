@@ -1,5 +1,54 @@
 # Changelog
 
+## [5.0.0-rc.4](https://github.com/jvhellemondt/arts-and-crafts.ts/compare/v5.0.0-rc.3...v5.0.0-rc.4) (2026-12-19)
+
+### ⚠ BREAKING CHANGES
+
+* **v5:** Outcome requires a kind of "rejection", "failure" or
+"invalid", and StageOutcomes' TOutcome is constrained to Outcome.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017GA5cjXkXFaHc7VTp95oNk
+* **v5:** the PersistDecision capability is removed from
+adapters/outbound/capabilities. Append accepted events through a
+repository and return the rejection to the caller instead.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017GA5cjXkXFaHc7VTp95oNk
+* **v5:** PersistDecision<TDomainEvent, TRejection, TReturn> no
+longer takes TCommand, and persist() takes only the decision.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017GA5cjXkXFaHc7VTp95oNk
+* **v5:** Metadata no longer declares tenantId or actorId, so
+they type as unknown through its index signature, and MetadataSchema no
+longer declares them, so parsing strips them.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017GA5cjXkXFaHc7VTp95oNk
+* **v5:** the intent shapes and capabilities,
+CoordinateTransactions, Notification, StageNotifications, OutboxEnvelope
+and toRejectionNotification are removed; stage outcomes with
+StageOutcomes instead. Decision<TEvent, TRejection>,
+Decide<TCommand, TState, TEvent, TRejection> and
+PersistDecision<TCommand, TDomainEvent, TRejection, TReturn> no longer
+take TIntent, and Accepted has no intents.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017GA5cjXkXFaHc7VTp95oNk
+
+### Features
+
+* **v5:** add policy event handlers and outcome staging ([340ea00](https://github.com/jvhellemondt/arts-and-crafts.ts/commit/340ea00159e4cf816fde28a69bd21de56bf8a47c))
+
+### Code Refactoring
+
+* **v5:** add WithMetadata and give the Outcome base a kind ([a3b4016](https://github.com/jvhellemondt/arts-and-crafts.ts/commit/a3b4016c87bd5ca78f4d3536c7f970e60e453545))
+* **v5:** append accepted events through the repository ([5637de2](https://github.com/jvhellemondt/arts-and-crafts.ts/commit/5637de22cc4ffa00b53bcd90add65c690a6105c2))
+* **v5:** persist a decision without its command ([3fe41f9](https://github.com/jvhellemondt/arts-and-crafts.ts/commit/3fe41f99c952d9b42c77ac14b6f7294b7bb7b30b))
+* **v5:** remove intents, notifications and datasource transactions ([d82fcac](https://github.com/jvhellemondt/arts-and-crafts.ts/commit/d82fcac2388fbfea368b4a2775baed19d9c85c20))
+* **v5:** remove tenantId and actorId from Metadata ([adf5aff](https://github.com/jvhellemondt/arts-and-crafts.ts/commit/adf5aff3614ec8a3d768f7ad45f7c904660b5243))
+
 ## [5.0.0-rc.3](https://github.com/jvhellemondt/arts-and-crafts.ts/compare/v5.0.0-rc.2...v5.0.0-rc.3) (2026-09-30)
 
 ### Features
