@@ -1,13 +1,8 @@
 # ADR-0009: Outcome Taxonomy — Rejection / Failure / Invalid Share an `Outcome` Base
 
-**Date:** 2026-07-18 (revised 2026-12-19)
+**Date:** 2026-07-18
 **Status:** Accepted
 **Context:** v5 error taxonomy (`packages/v5` core shapes, inbound adapters)
-
-> **Revised 2026-12-19.** The `Outcome` base first carried no `kind`. It now
-> carries the union of the three tags, which each variant narrows, so code that
-> takes any outcome, like the outbox, can type it as `Outcome` and still read
-> its kind. `WithMetadata<T>` marks an outcome whose metadata is required.
 
 ## Context
 

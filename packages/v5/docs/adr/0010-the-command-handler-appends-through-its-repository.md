@@ -1,15 +1,8 @@
 # ADR-0010: The Command Handler Appends Through Its Repository; a Rejection Returns to the Caller
 
-**Date:** 2026-07-21 (revised 2026-07-23, rewritten 2026-12-12 and 2026-12-18)
+**Date:** 2026-07-21
 **Status:** Accepted
 **Context:** v5 command handlers and their inbound adapters (`packages/v5`, `examples/v5`)
-
-> **Rewritten 2026-12-18.** This ADR first made an accepted decision's events
-> and intents persist atomically, through a transaction on a shared datasource.
-> With intents removed (ADR-0005), it became one writer, `PersistDecision`, that
-> appended an accepted decision's events or staged a rejected decision's
-> rejection. A rejection is not a write, so that writer is gone too. The design
-> below is what remains; the history is kept under "Alternatives Considered".
 
 ## Context
 
@@ -85,7 +78,7 @@ the command's metadata. The adapter stages the rejection as it is.
   does for `Invalid` and `Failure`. So every outcome a command meets is staged
   in one place, the command's inbound adapter.
 - **A decided command is not a failure.** Staging is best effort everywhere, so
-  an offline outbox no longer turns a rejection into a 503.
+  an offline outbox never turns a rejection into a 503.
 - **The repository owns the use case's event store access.** It knows the
   stream keys to load and maps the store's failures to `GatewayFailure`, so the
   handler has one dependency and one failure value.
@@ -110,14 +103,14 @@ the command's metadata. The adapter stages the rejection as it is.
 
 ### Alternative 1: `PersistDecision`, one writer for both branches
 
-The previous version of this ADR. A `PersistDecision` capability took the whole
-decision, and an `InMemoryDecisionWriter` appended the events of an accepted
-one or staged the rejection of a rejected one, so the handler never branched.
+A `PersistDecision` capability takes the whole decision, and a decision writer
+appends the events of an accepted one or stages the rejection of a rejected
+one, so the handler never branches.
 
-**Removed on reconsideration.** It treated a rejection as something to persist,
-and put the outbox behind the handler. The caller got a rejection that had
-already been handled, and a rejection the outbox could not stage came back as a
-`GatewayFailure`, so a decided command was answered with a 503.
+**Rejected because:** it treats a rejection as something to persist, and puts
+the outbox behind the handler. The caller gets a rejection that has already
+been handled, and a rejection the outbox cannot stage comes back as a
+`GatewayFailure`, so a decided command is answered with a 503.
 
 ### Alternative 2: The handler stages the rejection
 
@@ -129,15 +122,14 @@ the command.
 
 ### Alternative 3: Events and intents persisted atomically through a datasource transaction
 
-The original version of this ADR. An accepted decision carried events *and*
-intents, and the writer appended the one and staged the other inside a
-transaction on a shared `InMemoryDatasource` (`begin()`/`commit()`/`rollback()`,
-exposed as the `CoordinateTransactions` capability), so neither could land
-without the other.
+An accepted decision carries events *and* intents, follow-up instructions for a
+relay to dispatch. A writer appends the one and stages the other inside a
+transaction on a shared datasource (`begin()`/`commit()`/`rollback()`, as a
+`CoordinateTransactions` capability), so neither can land without the other.
 
-**Removed on reconsideration.** It closed a real gap while intents existed, but
-with intents gone (ADR-0005) an accepted decision is a single write, and the
-transaction had nothing left to coordinate.
+**Rejected because:** a follow-up is a policy reacting to the event (ADR-0005),
+so an accepted decision is a single append, and a transaction has nothing to
+coordinate.
 
 ### Alternative 4: A generic `withTransaction` unit-of-work port
 
