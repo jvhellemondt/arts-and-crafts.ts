@@ -26,7 +26,7 @@ packages/v5/src/module/
 examples/v5/
   modules/<module>/core/       domain/ events/ anchors.ts
   modules/<module>/useCases/commands/<useCase>/   command decide decision handler
-                                                   specifications/ rejections/ adapters/inbound/
+                                                   specifications/ adapters/inbound/
   modules/<module>/useCases/queries/<useCase>/    query handler projection projector
   modules/<module>/useCases/policies/<useCase>/   handler adapters/inbound/
   modules/<module>/adapters/outbound/relays/      events/
@@ -46,8 +46,9 @@ library never commits to `Promise`, `ResultAsync`, or any I/O library.
   example instantiates `TResult = ResultAsync<…, GatewayFailure>` (ADR-0008)
   without the library depending on neverthrow.
 - **Screaming architecture.** A use case is a folder: its command, decider,
-  decision, specifications, rejections, and inbound adapters sit together, so
-  what it does is legible without touching sibling features.
+  decision, specifications (each with its rejection, ADR-0014), and inbound
+  adapters sit together, so what it does is legible without touching sibling
+  features.
 
 ## Consequences
 
@@ -61,3 +62,4 @@ library never commits to `Promise`, `ResultAsync`, or any I/O library.
 - Gary Bernhardt, *Boundaries* (Functional Core, Imperative Shell)
 - ADR-0007: Inbound Pipeline Uses neverthrow
 - ADR-0008: Outbound Ports Return ResultAsync
+- ADR-0014: A Rejection Is Colocated With Its Specification

@@ -21,7 +21,9 @@ centre.
   the command and returns a `Decision`, with no I/O.
 - **Specifications** — each business rule is an `EvaluateCandidate<T>` with a
   single `isSatisfiedBy(candidate): boolean`, named and unit-testable on its own
-  (e.g. `MembershipDoesNotAlreadyExist`), and composed inside the decider.
+  (e.g. `MembershipDoesNotAlreadyExist`), and composed inside the decider. Each
+  has the one rejection the decider returns when it is not satisfied, in a
+  sibling file; the specification itself does not import it (ADR-0014).
 - **Decision** — a discriminated result, in the **Ok** channel:
   `{ accepted: true; events }` or `{ accepted: false; rejection }`.
   The `rejection` is a `Rejection` outcome (ADR-0009); its `code`/`reason` are
@@ -67,3 +69,4 @@ centre.
 - ADR-0009: Outcome Taxonomy — Rejection / Failure / Invalid
 - ADR-0005: Policies and the Outcome Outbox
 - ADR-0010: The Command Handler Appends Through Its Repository; a Rejection Returns to the Caller
+- ADR-0014: A Rejection Is Colocated With Its Specification

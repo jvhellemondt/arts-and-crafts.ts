@@ -118,7 +118,10 @@ exercises the full write path:
 - **Decider** — `decide.ts` / `evolve.ts` are pure functions: `decide(command, state) → events[]`
   and `evolve(state, event) → state`. No side effects, easy to unit test.
 - **Specification** — `specifications/MembershipDoesNotAlreadyExist.ts` is a
-  composable predicate the decider consults before allowing the command.
+  composable predicate the decider consults before allowing the command. Its
+  rejection, `MembershipAlreadyExists`, sits next to it in
+  `MembershipDoesNotAlreadyExist.rejection.ts`; the decider returns it when the
+  specification is not satisfied.
 - **EventStore** — `shared/adapters/outbound/EventStore.InMemory.ts` is the
   append-only log the Repository reads `MembershipEventV1`s from and appends an
   accepted decision's events to.

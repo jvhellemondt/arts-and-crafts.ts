@@ -39,6 +39,7 @@ one-ADR-per-topic set.)
 - [ADR-0011: A Portable Datasource — `StageTableRows`, `LoadTableRows`](./0011-portable-datasource-capabilities.md)
 - [ADR-0012: IntegrationEvent Zod Schema Models the Wire, Built by a Factory](./0012-integration-event-zod-schema-models-the-wire.md)
 - [ADR-0013: Append Guards a Dynamic Consistency Boundary via Per-Concern Versions](./0013-append-guards-a-dynamic-consistency-boundary.md)
+- [ADR-0014: A Rejection Is Colocated With Its Specification](./0014-a-rejection-is-colocated-with-its-specification.md)
 
 ## Contributing
 
