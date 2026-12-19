@@ -1,14 +1,8 @@
 # ADR-0011: A Portable Datasource — `StageTableRows`, `LoadTableRows`
 
-**Date:** 2026-07-23 (revised 2026-12-12)
+**Date:** 2026-07-23
 **Status:** Accepted
 **Context:** v5 outbound adapters (`packages/v5`, `examples/v5`)
-
-> **Revised 2026-12-12.** This ADR first also defined `CoordinateTransactions`
-> (`begin()`/`commit()`/`rollback()`), the commit boundary that made an accepted
-> decision's events and intents land together. Intents were removed
-> (ADR-0005), an accepted decision is now a single append and a rejected one
-> writes nothing (ADR-0010), and the capability was removed with them. See Alternative 3.
 
 ## Context
 
@@ -87,8 +81,8 @@ half (DynamoDB has items), kept because it is the term this layer already used.
   `AppendToEventStore`, `StageOutcomes`) remain backend-specific; a
   `DynamoEventStore` is still a full implementation of its own.
 - `LoadTableRows` returns `unknown[]`, and callers cast to their row shape.
-- `StageTableRows` keeps its name, although a write now lands immediately: there
-  is no longer a commit that it stages for.
+- `StageTableRows` is named for staging, although a write lands immediately:
+  there is no commit that it stages for.
 - No real backend implements these interfaces yet.
 
 ## Alternatives Considered
@@ -106,14 +100,14 @@ cast.
 
 ### Alternative 3: `CoordinateTransactions`, a commit boundary across stores
 
-The original third capability: `begin()` held writes back, `commit()` submitted
-them as one operation (the shape DynamoDB's `TransactWriteItems` needs) and
-`rollback()` discarded them. It made an accepted decision's events and intents
-land together.
+A third capability: `begin()` holds writes back, `commit()` submits them as one
+operation (the shape DynamoDB's `TransactWriteItems` needs) and `rollback()`
+discards them, so writes to two stores land together.
 
-**Removed on reconsideration.** With intents gone, no decision writes to two
-stores, so there is nothing to coordinate. If a use case needs an atomic write
-across stores again, this is the shape to bring back.
+**Rejected because:** no decision writes to two stores. An accepted decision is
+a single append and a rejected one writes nothing (ADR-0010), so there is
+nothing to coordinate. If a use case needs an atomic write across stores, this
+is the shape to bring in.
 
 ## References
 

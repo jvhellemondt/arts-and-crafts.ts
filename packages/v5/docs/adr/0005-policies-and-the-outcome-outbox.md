@@ -1,14 +1,8 @@
 # ADR-0005: Policies and the Outcome Outbox
 
-**Date:** 2026-07-18 (rewritten 2026-12-12)
+**Date:** 2026-07-18
 **Status:** Accepted
 **Context:** v5 policies and outbox (`packages/v5/.../useCases/policy`, `adapters/outbound`, `examples/v5`)
-
-> **Rewritten 2026-12-12.** This ADR first introduced *intents*: messages a
-> decider returned next to its events, staged in an outbox and dispatched by an
-> intent relay to intent handlers. Intents turned out to be the wrong
-> abstraction and were removed. The design below replaces them; the original is
-> kept under "Alternatives Considered".
 
 ## Context
 
@@ -147,18 +141,18 @@ in-memory outbox stores each outcome with an id and the time it was staged.
 
 ## Alternatives Considered
 
-### Intents returned by the decider (the original decision)
+### Intents returned by the decider
 
-The decider returned intents (`kind: "intent"`) next to its events. The handler
-stored both atomically, an intent relay polled the outbox, dispatched each
-intent to a `HandleIntent` registered by type, and marked it dispatched or
+The decider returns intents (`kind: "intent"`) next to its events. The handler
+stores both atomically, an intent relay polls the outbox, dispatches each
+intent to a `HandleIntent` registered by type, and marks it dispatched or
 failed (`LoadPendingIntents`, `MarkIntentDispatched`, `MarkIntentFailed`).
 
-**Rejected on reconsideration.** An intent was a second message kind restating
-what the events already said: `MembershipOpened` already means a verification
-email is due. It forced a transaction around two writes, made the decider name
-the side effects that follow its decision, and mixed instructions with
-outcomes in one outbox.
+**Rejected because:** an intent is a second message kind restating what the
+events already say: `MembershipOpened` already means a verification email is
+due. It forces a transaction around two writes, makes the decider name the
+side effects that follow its decision, and mixes instructions with outcomes in
+one outbox.
 
 ### A notification message wrapping the outcome
 
@@ -173,9 +167,10 @@ neither.
 
 ### A context of payload and metadata next to the outcome
 
-`stage(outcome, { payload, metadata })`, first as a named `OutcomeContext`,
-then inline, with the payload being the input as far as the adapter got: the
-command payload, the parsed body, the triggering event's payload, or `null`.
+`stage(outcome, { payload, metadata })`, with the context as a named
+`OutcomeContext` or inline, and the payload being the input as far as the
+adapter got: the command payload, the parsed body, the triggering event's
+payload, or `null`.
 
 **Rejected because:** the metadata belongs on the outcome, set by whoever
 creates it. The payload meant something different at each site, was typed
