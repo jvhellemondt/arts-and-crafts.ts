@@ -3,7 +3,7 @@ import type {
   SimulateFaults,
 } from "@arts-and-crafts/v5/adapters/outbound/capabilities";
 import type { GatewayFailure } from "@arts-and-crafts/v5/adapters/outbound/shapes";
-import type { Failure, Invalid, Metadata, Rejection } from "@arts-and-crafts/v5/core/shapes";
+import type { Outcome, WithMetadata } from "@arts-and-crafts/v5/core/shapes";
 import { type ResultAsync, errAsync } from "neverthrow";
 import { v7 as uuidv7 } from "uuid";
 import { OUTBOX_TABLE, InMemoryDatasource } from "./InMemoryDatasource.ts";
@@ -12,7 +12,7 @@ import type { Outbox } from "./Outbox.ts";
 export type OutboxRow = {
   readonly id: string;
   readonly stagedAt: number;
-  readonly outcome: (Rejection | Failure | Invalid) & { readonly metadata: Metadata };
+  readonly outcome: WithMetadata<Outcome>;
 };
 
 export class InMemoryOutbox implements Outbox, SimulateFaults {
@@ -36,9 +36,7 @@ export class InMemoryOutbox implements Outbox, SimulateFaults {
     return this.simulation;
   }
 
-  stage(
-    outcome: (Rejection | Failure | Invalid) & { readonly metadata: Metadata },
-  ): ResultAsync<void, GatewayFailure> {
+  stage(outcome: WithMetadata<Outcome>): ResultAsync<void, GatewayFailure> {
     if (this.activeFault === "offline")
       return errAsync({
         kind: "failure",

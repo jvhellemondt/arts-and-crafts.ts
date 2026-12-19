@@ -1,8 +1,13 @@
 # ADR-0009: Outcome Taxonomy — Rejection / Failure / Invalid Share an `Outcome` Base
 
-**Date:** 2026-07-18
+**Date:** 2026-07-18 (revised 2026-12-19)
 **Status:** Accepted
 **Context:** v5 error taxonomy (`packages/v5` core shapes, inbound adapters)
+
+> **Revised 2026-12-19.** The `Outcome` base first carried no `kind`. It now
+> carries the union of the three tags, which each variant narrows, so code that
+> takes any outcome, like the outbox, can type it as `Outcome` and still read
+> its kind. `WithMetadata<T>` marks an outcome whose metadata is required.
 
 ## Context
 
@@ -25,7 +30,8 @@ Introduce a third outcome, `Invalid`, and factor the shared structure of all
 three into an `Outcome` base.
 
 ```ts
-export interface Outcome<TCode = string> {          // shared { code, reason, metadata? }, no kind
+export interface Outcome<TCode = string> {          // shared { kind, code, reason, metadata? }
+  readonly kind: "rejection" | "failure" | "invalid";
   readonly code: TCode;
   readonly reason: string;
   readonly metadata?: Metadata;
@@ -54,7 +60,10 @@ export interface Invalid<TCode = string> extends Outcome<TCode> {
 - **`metadata` is optional on `Outcome`** and set by whoever creates the outcome
   and has it: the decider on a rejection, the inbound adapter on what it meets.
   An outcome cannot always have it: a missing correlation header is itself an
-  `Invalid`. Staging one in the outbox requires it (ADR-0005).
+  `Invalid`. Where it is required, the outcome is a `WithMetadata<T>`
+  (`core/shapes`, next to `WithIdentifier<T>`): staging one in the outbox takes
+  a `WithMetadata<TOutcome>` (ADR-0005), and a rejection that always has it,
+  such as the example's `MembershipAlreadyExists`, extends one.
 
 ## Rationale
 
@@ -62,9 +71,13 @@ export interface Invalid<TCode = string> extends Outcome<TCode> {
   409, `Failure` → 503. Each has its own `kind`, so no concept impersonates
   another and adapters map without guessing.
 - **The base removes duplication, not distinction.** All three share
-  `{ code, reason }`; `Outcome` factors that out while `kind` and the per-variant
-  fields (`cause`, `validationErrors`) keep them a discriminated union — narrowing
-  on `kind` yields exactly the right fields.
+  `{ kind, code, reason }`; `Outcome` factors that out while each variant's
+  narrowed `kind` and its own fields (`cause`, `validationErrors`) keep
+  `Rejection | Failure | Invalid` a discriminated union — narrowing on `kind`
+  yields exactly the right fields.
+- **Any outcome still says which one it is.** Code that handles every outcome
+  alike, like the outbox, takes `Outcome` rather than spelling out the union,
+  and `kind` is still there to read.
 - **Two axes.** `Rejection`/`Failure`/`Invalid` is a *kind* split; `Failure` vs.
   `GatewayFailure` is a *layer* split (sans-I/O core base vs. I/O-aware adapter
   specialisation, ADR-0008). They compose: `Failure extends Outcome` in core;
