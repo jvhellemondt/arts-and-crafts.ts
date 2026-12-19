@@ -1,0 +1,34 @@
+@startuml containers
+!include <C4/C4_Container>
+
+title Membership: containers
+
+Person(member, "Member")
+Person(staff, "Staff")
+System_Ext(notifications, "Notifications", "Delivers email and reports what happened to it")
+
+System_Boundary(membership, "Membership") {
+  Container(api, "HTTP API", "Hono on Node.js, or one Lambda function per route", "POST /membership/open, GET /memberships, POST /webhooks/email")
+  Container(sendVerificationEmail, "sendVerificationEmail", "Subscription, polls the event store", "Sends a verification email for each MembershipOpened.v1")
+  Container(projector, "listMemberships projector", "Polls the event store", "Applies each event to the listMemberships read model")
+  ContainerDb(eventStore, "Event store", "event_store and event_tags", "Accepted decisions as events, each tagged with the concerns it is about")
+  ContainerDb(outbox, "Outbox", "outbox", "Staged outcomes: rejections, failures and invalid requests")
+  ContainerDb(readModel, "listMemberships read model", "Projection store", "A summary per membership, and the position the projector has reached")
+  ContainerDb(checkpoints, "Checkpoint store", "", "The position sendVerificationEmail has reached")
+}
+
+Rel(member, api, "Opens a membership", "HTTPS")
+Rel(staff, api, "Lists memberships", "HTTPS")
+Rel(notifications, api, "Delivery report", "HTTPS webhook")
+Rel(api, eventStore, "Loads concerns, appends events")
+Rel(api, outbox, "Stages outcomes")
+Rel(api, readModel, "Loads")
+Rel(projector, eventStore, "Loads from position")
+Rel(projector, readModel, "Saves, advances checkpoint")
+Rel(sendVerificationEmail, eventStore, "Loads from position")
+Rel(sendVerificationEmail, checkpoints, "Loads, advances")
+Rel(sendVerificationEmail, notifications, "Delivery request")
+Rel(sendVerificationEmail, outbox, "Stages failures")
+
+SHOW_LEGEND()
+@enduml

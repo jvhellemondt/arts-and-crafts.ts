@@ -1,0 +1,31 @@
+@startuml components
+!include <C4/C4_Component>
+
+title openMembership: components
+
+Person(member, "Member", "A prospective member")
+
+Container_Boundary(api, "HTTP API: POST /membership/open") {
+  Component(inbound, "Inbound adapter", "createOpenMembershipHonoHandler, createOpenMembershipLambdaHandler", "Reads the metadata and body, builds the command, stages outcomes, maps the result to a response")
+  Component(schema, "openMembershipSchema", "zod", "name and email")
+  Component(handler, "OpenMembershipHandler", "HandleCommand", "Loads, decides, appends what was accepted")
+  Component(repository, "OpenMembershipRepository", "LoadDecisionState", "Loads the decision state of both concerns, appends accepted events")
+  Component(decider, "decideOpenMembership, evolveOpenMembership", "Pure functions", "Folds events into a decision state, decides on the command")
+  Component(spec, "MembershipDoesNotAlreadyExist", "EvaluateCandidate", "No membership is open for this id or email")
+}
+
+ContainerDb(eventStore, "Event store", "LoadDomainEvents, AppendToEventStore", "Events tagged with their concerns")
+ContainerDb(outbox, "Outbox", "StageOutcomes", "Staged outcomes")
+
+Rel(member, inbound, "Opens a membership", "HTTPS, POST /membership/open")
+Rel(inbound, schema, "Parses the body with")
+Rel(inbound, handler, "handle(OpenMembership)")
+Rel(inbound, outbox, "stage(outcome)")
+Rel(handler, repository, "load, append")
+Rel(handler, decider, "decideOpenMembership")
+Rel(repository, decider, "evolveOpenMembership")
+Rel(decider, spec, "isSatisfiedBy")
+Rel(repository, eventStore, "load(concerns), append(events, {})")
+
+SHOW_LEGEND()
+@enduml
