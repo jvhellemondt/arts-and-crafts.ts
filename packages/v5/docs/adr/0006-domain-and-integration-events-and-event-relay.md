@@ -26,6 +26,11 @@ tail the log at independent checkpoints.
   that is the *public* contract. An **event relay** tails stored domain events
   and publishes integration events via `PublishIntegrationEvents`, translating
   internal → public shape.
+- **A relay is not a policy.** It reads the log the way a policy subscription
+  does (ADR-0005), but it reacts to no single decision and causes no side effect
+  of the domain. It belongs to the module, not to a use case, and lives under
+  `modules/<module>/adapters/outbound/relays/` (ADR-0001), next to the mapping
+  of every domain event that has a public counterpart.
 - **Checkpoint** — each consumer records its position with `LoadCheckpoint` /
   `AdvanceCheckpoint`, advancing only after a batch is durably handled, so it
   resumes exactly where it left off.
@@ -35,6 +40,10 @@ tail the log at independent checkpoints.
 - **Internal vs. published shapes evolve independently.** Refactoring a domain
   event must not break consumers; the integration event is the versioned seam,
   so the relay — not the domain — owns the mapping and its versioning.
+- **The contract is the module's, not a use case's.** A policy reacts to what
+  one event means, such as `MembershipOpened` meaning a verification email is
+  due. Publishing the contract has no such meaning to react to: it translates
+  each event the module exposes, so it sits at the module boundary.
 - **Pull + checkpoints beat push.** An append-only, position-indexed store lets
   any number of projectors and relays consume at their own pace and replay from
   any point, with ordering guaranteed per the global position.
@@ -49,6 +58,20 @@ tail the log at independent checkpoints.
 - Two seams to version: the internal event log and the public integration
   contract. The relay absorbs internal changes that don't affect the contract.
 - Delivery to the broker is at-least-once; downstream consumers must dedupe.
+
+## Alternatives Considered
+
+### The relay as a policy
+
+A policy use case, `useCases/policies/publishIntegrationEvents`, whose
+subscription reads every domain event and whose handler maps it to an
+integration event and publishes it.
+
+**Rejected because:** a policy is a reaction to one decision, ending in a side
+effect such as an email. The relay has no reaction of its own: it maps the
+module's internal shape to its public one for every event it exposes. Making it
+a use case would put the module's contract inside one use case and blur what a
+policy is.
 
 ## References
 
