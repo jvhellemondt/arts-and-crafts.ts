@@ -45,6 +45,8 @@ one-ADR-per-topic set.)
 When making a significant architectural decision: copy the shape of an existing
 ADR, fill in every section (especially Rationale and Alternatives Considered),
 number sequentially, add it to the index above, and keep one ADR per topic.
+When a decision changes, edit its ADR in place, without revision notes (see the
+[edit ADRs in place](../rules/edit-adrs-in-place.md) rule).
 
 ## References
 
