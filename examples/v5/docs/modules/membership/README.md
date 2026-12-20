@@ -69,12 +69,17 @@ Source: [deployment.puml](deployment.puml).
 | Container                  | AWS resource                                                                                                                          |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | HTTP API                   | API Gateway HTTP API, payload format 2.0, with a Lambda function per route: `openMembership`, `listMemberships`, `reportEmailBounce`. |
-| Event store                | DynamoDB tables `event_store`, keyed by global position, and `event_tags`, keyed by concern.                                          |
+| Event store                | DynamoDB tables `event_store`, keyed by global position, and `event_tags`, keyed by concern. `event_store` has a stream of new items. |
 | Outbox                     | DynamoDB table `outbox`, keyed by id.                                                                                                 |
-| sendVerificationEmail      | Lambda function `sendVerificationEmail`, run every minute by EventBridge Scheduler.                                                   |
-| listMemberships projector  | Lambda function `listMembershipsProjector`, run every minute by EventBridge Scheduler.                                                |
+| sendVerificationEmail      | Lambda function `sendVerificationEmail`, woken by the stream on `event_store`. It reads the event store from its checkpoint.          |
+| listMemberships projector  | Lambda function `listMembershipsProjector`, woken by the stream on `event_store`. It reads the event store from its checkpoint.       |
 | listMemberships read model | DynamoDB table `projections`, one item per projection with its checkpoint.                                                            |
 | Checkpoint store           | DynamoDB table `checkpoints`, one item per subscription.                                                                              |
+
+The stream only wakes the two functions. Each reads the event store from its
+checkpoint, not from the stream records, so a batch delivered twice changes
+nothing. A DynamoDB stream serves at most two readers without throttling, so a
+third subscription needs a fan-out.
 
 ## Use cases
 

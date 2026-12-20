@@ -5,8 +5,8 @@
 !include <awslib20/General/Users>
 !include <awslib20/NetworkingContentDelivery/APIGateway>
 !include <awslib20/Compute/Lambda>
-!include <awslib20/ApplicationIntegration/EventBridgeScheduler>
 !include <awslib20/Database/DynamoDB>
+!include <awslib20/Database/DynamoDBStream>
 
 left to right direction
 
@@ -20,10 +20,10 @@ AWSCloudGroup(cloud) {
   Lambda(openMembership, "openMembership", "")
   Lambda(listMemberships, "listMemberships", "")
   Lambda(reportEmailBounce, "reportEmailBounce", "")
-  EventBridgeScheduler(schedule, "Schedule, every minute", "")
   Lambda(sendVerificationEmail, "sendVerificationEmail", "")
   Lambda(projector, "listMembershipsProjector", "")
   DynamoDB(eventStore, "event_store, event_tags", "")
+  DynamoDBStream(stream, "event_store stream", "")
   DynamoDB(outbox, "outbox", "")
   DynamoDB(projections, "projections", "")
   DynamoDB(checkpoints, "checkpoints", "")
@@ -38,8 +38,9 @@ openMembership --> eventStore
 openMembership --> outbox
 listMemberships --> projections
 reportEmailBounce --> outbox
-schedule --> sendVerificationEmail
-schedule --> projector
+eventStore --> stream : new event
+stream --> sendVerificationEmail : wakes
+stream --> projector : wakes
 sendVerificationEmail --> eventStore
 sendVerificationEmail --> checkpoints
 sendVerificationEmail --> outbox

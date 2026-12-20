@@ -45,8 +45,9 @@ Each app builds the handler from outbound dependencies and injects them
   only after the next projector tick (ADR-0004).
 - The in-memory adapters are process-local and non-durable — a deliberate
   placeholder for a real event store / outbox / projection store.
-- Serverless deployments must trigger policy subscriptions and projectors out-of-band (schedule
-  or per-invocation `tick`), since there is no always-on timer.
+- Serverless deployments must trigger policy subscriptions and projectors out-of-band (a
+  schedule, a stream on the event store, or a per-invocation `tick`), since there is no always-on
+  timer.
 
 ## References
 
