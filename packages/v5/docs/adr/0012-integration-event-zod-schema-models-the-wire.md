@@ -73,4 +73,4 @@ factory repeats the check at runtime.
 ## References
 
 - [zod-shapes docs](../../../v5-utils/src/module/adapters/outbound/docs/zod-shapes.md)
-- ADR-0006: Domain and Integration Events, Event Relay, and Checkpoints
+- ADR-0006: Domain and Integration Events, and Checkpoints

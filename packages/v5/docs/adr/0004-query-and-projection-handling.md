@@ -53,5 +53,5 @@ the read request (a **query**, served by a `HandleQuery`).
 ## References
 
 - ADR-0002: Runtime and Shell Model
-- ADR-0006: Domain and Integration Events, Event Relay, and Checkpoints
+- ADR-0006: Domain and Integration Events, and Checkpoints
 - ADR-0008: Outbound Ports Return ResultAsync

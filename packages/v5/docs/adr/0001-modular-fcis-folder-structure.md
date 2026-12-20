@@ -29,7 +29,6 @@ examples/v5/
                                                    specifications/ adapters/inbound/
   modules/<module>/useCases/queries/<useCase>/    query handler projection projector
   modules/<module>/useCases/policies/<useCase>/   handler adapters/inbound/
-  modules/<module>/adapters/outbound/relays/      events/
   shell/    apps/hono/ apps/lambda/ main.ts       shared/  adapters/outbound/ utils/
 ```
 

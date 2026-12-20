@@ -216,7 +216,7 @@ a bounce is a bad outcome. Neither belongs in the event store.
 - ADR-0001: Modular Functional-Core / Imperative-Shell Folder Structure
 - ADR-0003: Command Handling
 - ADR-0004: Query and Projection Handling (projectors use the same checkpoint ports)
-- ADR-0006: Domain and Integration Events, Event Relay, and Checkpoints
+- ADR-0006: Domain and Integration Events, and Checkpoints
 - ADR-0009: Outcome Taxonomy — Rejection / Failure / Invalid
 - ADR-0010: The Command Handler Appends Through Its Repository; a Rejection Returns to the Caller
 - `packages/v5/src/module/useCases/policy/capabilities/HandleEvent.ts`
