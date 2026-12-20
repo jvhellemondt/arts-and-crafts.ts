@@ -2,7 +2,7 @@ import type { LoadProjection } from "@arts-and-crafts/v5/adapters/outbound/capab
 import type { GatewayFailure } from "@arts-and-crafts/v5/adapters/outbound/shapes";
 import { type ResultAsync, errAsync, okAsync } from "neverthrow";
 import { randomUUID } from "node:crypto";
-import { ListMembershipsHandler } from "./handler.ts";
+import { Handler } from "./handler.ts";
 import type { ListMembershipsProjection, MembershipSummary } from "./projection.ts";
 import { listMembershipsQuery } from "./query.ts";
 
@@ -29,9 +29,9 @@ const makeFailingLoader = (failure: GatewayFailure): Loader => ({
   load: () => errAsync(failure),
 });
 
-describe("ListMembershipsHandler", () => {
+describe("Handler", () => {
   it("returns an empty list when the projection is empty", async () => {
-    const handler = new ListMembershipsHandler(makeLoader({}));
+    const handler = new Handler(makeLoader({}));
     const result = (await handler.handle(makeQuery("open")))._unsafeUnwrap();
     expect(result).toEqual([]);
   });
@@ -39,7 +39,7 @@ describe("ListMembershipsHandler", () => {
   it("returns memberships matching the requested status", async () => {
     const a = makeSummary();
     const b = makeSummary();
-    const handler = new ListMembershipsHandler(makeLoader({ [a.id]: a, [b.id]: b }));
+    const handler = new Handler(makeLoader({ [a.id]: a, [b.id]: b }));
     const result = (await handler.handle(makeQuery("open")))._unsafeUnwrap();
     expect(result).toEqual(expect.arrayContaining([a, b]));
     expect(result).toHaveLength(2);
@@ -47,14 +47,14 @@ describe("ListMembershipsHandler", () => {
 
   it("returns an empty list when no memberships match the status filter", async () => {
     const a = makeSummary();
-    const handler = new ListMembershipsHandler(makeLoader({ [a.id]: a }));
+    const handler = new Handler(makeLoader({ [a.id]: a }));
     const result = (await handler.handle(makeQuery("active")))._unsafeUnwrap();
     expect(result).toEqual([]);
   });
 
   it("returns all memberships when status is undefined", async () => {
     const state = makeSummary();
-    const handler = new ListMembershipsHandler(makeLoader({ [state.id]: state }));
+    const handler = new Handler(makeLoader({ [state.id]: state }));
     const result = (await handler.handle(makeQuery()))._unsafeUnwrap();
     expect(result).toEqual([state]);
   });
@@ -66,7 +66,7 @@ describe("ListMembershipsHandler", () => {
       gateway: "InMemoryProjectionStore",
       reason: "offline",
     };
-    const handler = new ListMembershipsHandler(makeFailingLoader(failure));
+    const handler = new Handler(makeFailingLoader(failure));
     const result = (await handler.handle(makeQuery("open")))._unsafeUnwrapErr();
     expect(result).toEqual([failure]);
   });

@@ -19,10 +19,10 @@ import type { MembershipEventV1 } from "@examples/modules/membership/core/events
 import type { AppendFailure } from "@examples/shared/adapters/outbound/EventStore.InMemory.ts";
 import { ResultAsync, errAsync, okAsync } from "neverthrow";
 import type { Outbox } from "@examples/shared/adapters/outbound/Outbox.ts";
-import { OpenMembershipHandler } from "../../handler.ts";
-import { OpenMembershipRepository } from "../../repository.ts";
+import { Handler } from "../../handler.ts";
+import { Repository } from "../../repository.ts";
 import { toOpenMembershipCommand } from "../../command.ts";
-import { openMembershipSchema } from "./schema.ts";
+import { schema } from "./schema.ts";
 import { loadRecordedCommand } from "@examples/shared/adapters/inbound/loadRecordedCommand.ts";
 import type { OpenMembershipDecision } from "../../decision.ts";
 
@@ -34,8 +34,8 @@ export function createOpenMembershipLambdaHandler(
     AppendToEventStore<MembershipEventV1, ResultAsync<void, AppendFailure>>,
   outbox: Outbox,
 ) {
-  const repository = new OpenMembershipRepository(eventStore);
-  const handler = new OpenMembershipHandler(repository);
+  const repository = new Repository(eventStore);
+  const handler = new Handler(repository);
   const recorded = loadRecordedCommand(eventStore);
 
   return (event: APIGatewayProxyEventV2): Promise<APIGatewayProxyStructuredResultV2> => {
@@ -58,7 +58,7 @@ export function createOpenMembershipLambdaHandler(
                       accepted: true,
                       events: [recordedEvent, ...recordedEvents],
                     })
-                  : parseSchema(openMembershipSchema)(body)
+                  : parseSchema(schema)(body)
                       .map((payload) =>
                         toOpenMembershipCommand({ id: commandId, payload, metadata }),
                       )

@@ -9,9 +9,9 @@ import {
 } from "./command.ts";
 import type { MembershipOpenedV1 } from "@examples/modules/membership/core/events/v1/MembershipOpenedV1.ts";
 import { commandConcern } from "@examples/shared/utils/commandConcern.ts";
-import { OpenMembershipHandler } from "./handler.ts";
+import { Handler } from "./handler.ts";
 import { randomUUID } from "node:crypto";
-import { OpenMembershipRepository } from "./repository.ts";
+import { Repository } from "./repository.ts";
 import { v7 as uuidv7 } from "uuid";
 import { errAsync } from "neverthrow";
 import type { GatewayFailure } from "@arts-and-crafts/v5/adapters/outbound/shapes";
@@ -25,13 +25,13 @@ const command = createOpenMembershipCommand(
   { correlationId: randomUUID(), causationId: randomUUID() },
 );
 
-describe("OpenMembershipHandler", () => {
+describe("Handler", () => {
   let eventStore: InMemoryEventStore<MembershipEventV1>;
-  let handler: OpenMembershipHandler;
+  let handler: Handler;
 
   beforeEach(() => {
     eventStore = new InMemoryEventStore<MembershipEventV1>();
-    handler = new OpenMembershipHandler(new OpenMembershipRepository(eventStore));
+    handler = new Handler(new Repository(eventStore));
   });
 
   it("returns an accepted decision when the membership is successfully opened", async () => {

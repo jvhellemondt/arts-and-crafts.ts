@@ -4,15 +4,15 @@ import type { AppendFailure } from "@examples/shared/adapters/outbound/EventStor
 import { commandConcern } from "@examples/shared/utils/commandConcern.ts";
 import type { OpenMembershipCommand } from "./command.ts";
 import { decide } from "./decide.ts";
-import type { OpenMembershipRepository } from "./repository.ts";
+import type { Repository } from "./repository.ts";
 import type { OpenMembershipDecision } from "./decision.ts";
 import { type ResultAsync, errAsync, okAsync } from "neverthrow";
 
-export class OpenMembershipHandler implements HandleCommand<
+export class Handler implements HandleCommand<
   OpenMembershipCommand,
   ResultAsync<OpenMembershipDecision, GatewayFailure>
 > {
-  constructor(private readonly repository: OpenMembershipRepository) {}
+  constructor(private readonly repository: Repository) {}
 
   handle(command: OpenMembershipCommand): ResultAsync<OpenMembershipDecision, GatewayFailure> {
     return this.attempt(command)

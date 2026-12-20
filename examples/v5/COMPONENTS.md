@@ -79,11 +79,11 @@ The domain layer (core/) never imports from infrastructure. All infrastructure f
 
 ```ts
 // schema.ts — declare the schema shape
-export const openMembershipSchema = openMembershipCommandPayload.omit({ membershipId: true });
+export const schema = openMembershipCommandPayload.omit({ membershipId: true });
 
 // hono.ts — the validator infers ParsedHonoBody automatically
-route.post("membership/open", sValidator("json", openMembershipSchema), async (c) => {
-  const body = c.req.valid("json"); // typed as z.output<typeof openMembershipSchema>
+route.post("membership/open", sValidator("json", schema), async (c) => {
+  const body = c.req.valid("json"); // typed as z.output<typeof schema>
 });
 ```
 
@@ -189,7 +189,7 @@ const result = await eventStore.load([...]);
 eventStore.restore();
 ```
 
-**Architecture fit.** Outbound infrastructure layer. Consumed by `OpenMembershipRepository` (loads decision state and appends accepted events) and `ListMembershipsProjector` (read side). The `sendVerificationEmail` policy reads it through `loadFrom`.
+**Architecture fit.** Outbound infrastructure layer. Consumed by openMembership's `Repository` (loads decision state and appends accepted events) and `ListMembershipsProjector` (read side). The `sendVerificationEmail` policy reads it through `loadFrom`.
 
 ---
 
@@ -244,7 +244,7 @@ parseJsonBody(c).orElse((invalid) =>
 );
 ```
 
-**Architecture fit.** Outbound adapter layer. Written to by every command inbound adapter (the rejection its handler returns), by every command and policy inbound adapter (invalid input and failures), and by `ReportEmailBounceHandler` (bounces). Query adapters do not stage.
+**Architecture fit.** Outbound adapter layer. Written to by every command inbound adapter (the rejection its handler returns), by every command and policy inbound adapter (invalid input and failures), and by reportEmailBounce's `Handler` (bounces). Query adapters do not stage.
 
 ---
 
@@ -254,7 +254,7 @@ parseJsonBody(c).orElse((invalid) =>
 
 **What it is.** `Outbox = StageOutcomes<Outcome, ResultAsync<void, GatewayFailure>>` — the library's `StageOutcomes` capability as the example types it. `stage()` takes a `WithMetadata<Outcome>`: any `Rejection`, `Failure` or `Invalid`, with its `metadata` required.
 
-**Architecture fit.** Outbound port. The inbound adapters, `ReportEmailBounceHandler` and the shell depend on this type, not on `InMemoryOutbox`, so any outbox that stages outcomes can be passed in.
+**Architecture fit.** Outbound port. The inbound adapters, reportEmailBounce's `Handler` and the shell depend on this type, not on `InMemoryOutbox`, so any outbox that stages outcomes can be passed in.
 
 ---
 
@@ -285,7 +285,7 @@ for (const stored of events) {
 }
 ```
 
-**Architecture fit.** Outbound adapter layer. Used by `ListMembershipsProjector`. The same instance is also injected into `ListMembershipsHandler` for querying, so both the write-path (projector) and read-path (handler) share the same in-memory state.
+**Architecture fit.** Outbound adapter layer. Used by `ListMembershipsProjector`. The same instance is also injected into listMemberships' `Handler` for querying, so both the write-path (projector) and read-path (handler) share the same in-memory state.
 
 ---
 
@@ -607,7 +607,7 @@ It sits next to its specification because that specification always has this rej
 
 **Type:** Repository (event-sourced decision state)
 
-**What it is.** `OpenMembershipRepository` bridges the event store and the decider. It:
+**What it is.** `Repository` bridges the event store and the decider. It:
 
 - implements `LoadDecisionState<LoadedDecisionState, ResultAsync<LoadedDecisionState, GatewayFailure>>` — loads events for both the membership and email stream keys, calls `evolve`, and returns the state with the version of each concern it read;
 - appends the events of an accepted decision through `append(events, versions)`, and returns a failed append as an `AppendFailure`. A `CONCURRENCY_CONFLICT` names the concerns that moved on.
@@ -645,7 +645,7 @@ The versions map guards each concern the decision read at its loaded version, so
 
 **Type:** Command handler
 
-**What it is.** `OpenMembershipHandler` implements `HandleCommand<OpenMembershipCommand, ResultAsync<OpenMembershipDecision, GatewayFailure>>`. It orchestrates the full command processing flow as one neverthrow chain, with the repository as its only dependency:
+**What it is.** `Handler` implements `HandleCommand<OpenMembershipCommand, ResultAsync<OpenMembershipDecision, GatewayFailure>>`. It orchestrates the full command processing flow as one neverthrow chain, with the repository as its only dependency:
 
 ```
 load state → decide → append the events if accepted → once more on a conflict over a read concern → return decision
@@ -691,7 +691,7 @@ Only an accepted decision writes anything. A rejected decision is returned as it
 **What it is.** Derives the HTTP request body schema from the command payload by omitting `membershipId` (which is server-generated):
 
 ```ts
-export const openMembershipSchema = openMembershipCommandPayload.omit({ membershipId: true });
+export const schema = openMembershipCommandPayload.omit({ membershipId: true });
 ```
 
 Keeping it as a separate file means it can be tested independently and imported by the adapter without importing the full command module.
@@ -708,7 +708,7 @@ Keeping it as a separate file means it can be tested independently and imported 
 1. Reads `X-Correlation-ID` and `X-Causation-ID` headers into the command's metadata, and the client's command id from the required `X-Command-ID` header (`commandIdFromHeaders`).
 2. Parses the JSON body.
 3. Loads the events already recorded for the command id (`loadRecordedCommand`). If there are any, the command was handled before: it answers `202` with the recorded membership id and does nothing else ([ADR-0016](../../packages/v5/docs/adr/0016-a-command-is-idempotent-by-its-client-chosen-id.md)).
-4. Validates the body against `openMembershipSchema`, constructs the command (with the client's command id and a server-side `membershipId`) and hands it to the handler.
+4. Validates the body against `schema`, constructs the command (with the client's command id and a server-side `membershipId`) and hands it to the handler.
 5. Stages the outcomes it meets in the outbox, best effort: the rejection the handler returns, as the decider made it, and a missing command id, a malformed body, a body that does not match the schema, or an infrastructure failure, with the request's metadata.
 6. Maps the outcome to an HTTP response:
    - Accepted, now or before → `202` with `{ accepted: true, id }`.
@@ -780,7 +780,7 @@ A policy is an inbound adapter, a handler and an outbound adapter. It decides no
 
 **Type:** Policy handler (`HandleEvent<MembershipOpenedV1, ResultAsync<void, GatewayFailure>>`)
 
-**What it is.** `SendVerificationEmailHandler` reacts to `MembershipOpened.v1` by sending an email via `EmailGateway`. It uses the event's id as the idempotency key, so handling the same event twice does not send a second email, and tags the message with the event's correlation id.
+**What it is.** `Handler` reacts to `MembershipOpened.v1` by sending an email via `EmailGateway`. It uses the event's id as the idempotency key, so handling the same event twice does not send a second email, and tags the message with the event's correlation id.
 
 ```ts
 handle(event: MembershipOpenedV1): ResultAsync<void, GatewayFailure> {
@@ -816,7 +816,7 @@ On a failure it stages the failure (with the event's metadata, and the event's i
 
 **Type:** Policy handler (`HandleEvent<EmailBounced, ResultAsync<void, GatewayFailure>>`)
 
-**What it is.** `ReportEmailBounceHandler` stages a bounce as a failure (`code: "EMAIL_BOUNCED"`) in the flow of the email it reports on: the `correlationId` comes from the report's tags, and the report's id is the `causationId`. A bounce is the provider's fact, not a decision, so it never becomes a domain event.
+**What it is.** `Handler` stages a bounce as a failure (`code: "EMAIL_BOUNCED"`) in the flow of the email it reports on: the `correlationId` comes from the report's tags, and the report's id is the `causationId`. A bounce is the provider's fact, not a decision, so it never becomes a domain event.
 
 ### `useCases/policies/reportEmailBounce/adapters/inbound/hono.ts`
 
@@ -887,7 +887,7 @@ export function apply(
 
 **Type:** Query handler
 
-**What it is.** `ListMembershipsHandler` implements `HandleQuery<ListMembershipsQuery, Promise<MembershipSummary[] | GatewayFailure>>`. It loads the projection and filters by `status` if provided:
+**What it is.** `Handler` implements `HandleQuery<ListMembershipsQuery, Promise<MembershipSummary[] | GatewayFailure>>`. It loads the projection and filters by `status` if provided:
 
 ```ts
 async handle(query): Promise<MembershipSummary[] | GatewayFailure> {

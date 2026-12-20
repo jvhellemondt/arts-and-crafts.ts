@@ -5,7 +5,7 @@ import type { ResultAsync } from "neverthrow";
 import type { ListMembershipsProjection, MembershipSummary } from "./projection.ts";
 import type { ListMembershipsQuery } from "./query.ts";
 
-export class ListMembershipsHandler implements HandleQuery<
+export class Handler implements HandleQuery<
   ListMembershipsQuery,
   ResultAsync<MembershipSummary[], GatewayFailure[]>
 > {

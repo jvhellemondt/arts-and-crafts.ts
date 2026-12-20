@@ -9,7 +9,7 @@ import type { EmailGateway } from "@examples/shared/adapters/outbound/EmailGatew
 import type { Outbox } from "@examples/shared/adapters/outbound/Outbox.ts";
 import { type ResultAsync, errAsync, okAsync } from "neverthrow";
 import { v7 as uuidv7 } from "uuid";
-import { SendVerificationEmailHandler } from "../../handler.ts";
+import { Handler } from "../../handler.ts";
 
 type Checkpoints = LoadCheckpoint<ResultAsync<number, GatewayFailure>> &
   AdvanceCheckpoint<ResultAsync<void, GatewayFailure>>;
@@ -24,7 +24,7 @@ export function createSendVerificationEmailSubscription(
   outbox: Outbox,
   batchSize = 100,
 ) {
-  const handler = new SendVerificationEmailHandler(email);
+  const handler = new Handler(email);
 
   const process = ({ event, globalPosition }: StoredEvent<MembershipEventV1>) =>
     (event.type === "MembershipOpened.v1" ? handler.handle(event) : okAsync(undefined))

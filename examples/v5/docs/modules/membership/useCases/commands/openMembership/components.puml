@@ -7,9 +7,9 @@ Person(member, "Member", "A prospective member")
 
 Container_Boundary(api, "HTTP API: POST /membership/open") {
   Component(inbound, "Inbound adapter", "createOpenMembershipHonoHandler, createOpenMembershipLambdaHandler", "Reads the metadata and body, builds the command, stages outcomes, maps the result to a response")
-  Component(schema, "openMembershipSchema", "zod", "name and email")
-  Component(handler, "OpenMembershipHandler", "HandleCommand", "Loads, decides, appends what was accepted")
-  Component(repository, "OpenMembershipRepository", "LoadDecisionState", "Loads the decision state of both concerns, appends accepted events")
+  Component(schema, "schema", "zod", "name and email")
+  Component(handler, "Handler", "HandleCommand", "Loads, decides, appends what was accepted")
+  Component(repository, "Repository", "LoadDecisionState", "Loads the decision state of both concerns, appends accepted events")
   Component(decider, "decide, evolve", "Pure functions", "Folds events into a decision state, decides on the command")
   Component(spec, "MembershipDoesNotAlreadyExist", "EvaluateCandidate", "No membership is open for this id or email")
 }

@@ -43,7 +43,7 @@ A concrete datasource implements both, intersected:
 
 A store writes its rows through `StageTableRows.write()`, so the stores sharing
 a datasource share one write path. A store's own reads stay its own:
-`LoadDomainEvents` is still what `OpenMembershipRepository` depends on, and a
+`LoadDomainEvents` is still what openMembership's `Repository` depends on, and a
 `DynamoEventStore` would `Query` its own table directly.
 
 ### `LoadTableRows` is for raw state

@@ -5,7 +5,7 @@ import type { GatewayFailure } from "@arts-and-crafts/v5/adapters/outbound/shape
 import type { ResultAsync } from "neverthrow";
 import type { ListMembershipsProjection } from "../../projection.ts";
 import { listMembershipsQuery } from "../../query.ts";
-import { ListMembershipsHandler } from "../../handler.ts";
+import { Handler } from "../../handler.ts";
 
 export function createListMembershipsHonoHandler(
   store: LoadProjection<
@@ -13,7 +13,7 @@ export function createListMembershipsHonoHandler(
     ResultAsync<ListMembershipsProjection, GatewayFailure>
   >,
 ) {
-  const handler = new ListMembershipsHandler(store);
+  const handler = new Handler(store);
 
   return (c: Context) => {
     return parseSchema(listMembershipsQuery)(c.req.query())

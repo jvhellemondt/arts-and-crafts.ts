@@ -6,7 +6,7 @@ import {
   InMemoryOutbox,
   type OutboxRow,
 } from "@examples/shared/adapters/outbound/Outbox.InMemory.ts";
-import { ReportEmailBounceHandler } from "./handler.ts";
+import { Handler } from "./handler.ts";
 import type { EmailBounced } from "./report.ts";
 
 const bounce: EmailBounced = {
@@ -18,15 +18,15 @@ const bounce: EmailBounced = {
   tags: { correlationId: "correlation-1" },
 };
 
-describe("ReportEmailBounceHandler", () => {
+describe("Handler", () => {
   let datasource: InMemoryDatasource;
   let outbox: InMemoryOutbox;
-  let handler: ReportEmailBounceHandler;
+  let handler: Handler;
 
   beforeEach(() => {
     datasource = new InMemoryDatasource();
     outbox = new InMemoryOutbox(datasource);
-    handler = new ReportEmailBounceHandler(outbox);
+    handler = new Handler(outbox);
   });
 
   it("stages the bounce as a failure", async () => {

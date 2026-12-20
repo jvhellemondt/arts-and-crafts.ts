@@ -17,7 +17,7 @@ import { commandConcern } from "@examples/shared/utils/commandConcern.ts";
 import { ANCHOR_EMAIL, ANCHOR_MEMBERSHIP } from "@examples/modules/membership/core/anchors.ts";
 import { evolve } from "./evolve.ts";
 
-export class OpenMembershipRepository implements LoadDecisionState<
+export class Repository implements LoadDecisionState<
   LoadedDecisionState,
   ResultAsync<LoadedDecisionState, GatewayFailure>
 > {
