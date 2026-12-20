@@ -107,6 +107,13 @@ failure so the original outcome still reaches the caller.
 The outbox is write-only for now: nothing reads or dispatches it yet. The
 in-memory outbox stores each outcome with an id and the time it was staged.
 
+A rejection is staged once per cause. Its row id is `Rejection#<causationId>`,
+and the outbox writes no row whose id is already staged (a conditional
+`PutItem` in a DynamoDB outbox). A rejection's cause is the command (ADR-0016),
+so a retried command that is rejected again stages nothing new. A failure or an
+invalid request gets a new UUIDv7 id on every attempt, because every attempt
+is a separate occurrence.
+
 ## Rationale
 
 - **One kind of message records decisions.** The decider returns events or a
@@ -127,6 +134,8 @@ in-memory outbox stores each outcome with an id and the time it was staged.
   idempotent, keyed by the triggering event's id.
 - A side effect that keeps failing holds its subscription at that event until
   it succeeds, and every attempt stages the failure again.
+- A retried command that is rejected again stages no second rejection. If its
+  rejection changed between attempts, the first one staged is the one kept.
 - Every outbound call whose result matters needs correlation data the external
   system echoes back.
 - Anything a handler sends that the domain later checks must be stable across
