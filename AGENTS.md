@@ -134,6 +134,14 @@ Document all significant architectural decisions in the ADR folder of the versio
 
 Each folder numbers its ADRs on its own, and each has a `README.md` index to update when an ADR is added or renamed.
 
+## Rule: keep the v5 architecture docs up to date
+
+`packages/v5/docs/architecture/` records the v5 architecture choices as short
+numbered lists, one or two sentences per point, one document per topic. When a
+change affects one of those choices, edit its point in place, or add a point or
+document and list it in the folder's `README.md`. Link the ADR where a choice
+needed weighing.
+
 ## Rule: check v5 rules before working on v5
 
 Before making changes in `packages/v5` or `examples/v5`, read

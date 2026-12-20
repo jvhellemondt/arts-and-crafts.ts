@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { createOpenMembershipHonoHandler } from "./hono.ts";
 import type { MembershipEventV1 } from "@examples/modules/membership/core/events/index.ts";
@@ -16,10 +17,14 @@ const VALID_PAYLOAD = {
   email: "alice@example.com",
 };
 
-const post = (app: Hono, body?: string) =>
+const post = (app: Hono, body?: string, commandId: string | null = randomUUID()) =>
   app.request("/", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "x-correlation-id": "correlation-1" },
+    headers: {
+      "Content-Type": "application/json",
+      "x-correlation-id": "correlation-1",
+      ...(commandId === null ? {} : { "x-command-id": commandId }),
+    },
     body,
   });
 
@@ -129,5 +134,37 @@ describe("createOpenMembershipHonoHandler", () => {
     const res = await post(app, JSON.stringify({}));
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ code: "NO_BODY" });
+  });
+
+  it("returns 400 when the command id is missing, staging it", async () => {
+    const res = await post(app, JSON.stringify(VALID_PAYLOAD), null);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "NO_COMMAND_ID" });
+    expect(await staged()).toEqual([
+      expect.objectContaining({
+        outcome: expect.objectContaining({ kind: "invalid", code: "NO_COMMAND_ID" }),
+      }),
+    ]);
+  });
+
+  it("answers a retried command with the recorded membership id, appending nothing", async () => {
+    const commandId = randomUUID();
+    const first = await (await post(app, JSON.stringify(VALID_PAYLOAD), commandId)).json();
+    const appendSpy = vi.spyOn(eventStore, "append");
+    const res = await post(app, JSON.stringify(VALID_PAYLOAD), commandId);
+    expect(res.status).toBe(202);
+    expect(await res.json()).toEqual(first);
+    expect(appendSpy).not.toHaveBeenCalled();
+    expect(await staged()).toEqual([]);
+  });
+
+  it("accepts a retried command whose first attempt failed", async () => {
+    const commandId = randomUUID();
+    eventStore.simulate("offline");
+    await post(app, JSON.stringify(VALID_PAYLOAD), commandId);
+    eventStore.restore();
+    const res = await post(app, JSON.stringify(VALID_PAYLOAD), commandId);
+    expect(res.status).toBe(202);
+    expect(await res.json()).toMatchObject({ accepted: true });
   });
 });

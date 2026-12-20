@@ -21,7 +21,10 @@ A command handler ends with a `Decision` (ADR-0003):
 // examples/v5/modules/membership/useCases/commands/openMembership/repository.ts
 append(events: MembershipEventV1[]): ResultAsync<void, GatewayFailure> {
   return this.eventStore
-    .append(events, {})
+    .append(
+      events,
+      Object.fromEntries(events.map((event) => [commandConcern(event.commandId), 0])),
+    )
     .mapErr((failure): GatewayFailure => ({ ...failure, code: "GATEWAY_FAILURE" }));
 }
 ```

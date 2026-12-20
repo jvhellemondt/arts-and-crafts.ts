@@ -12,6 +12,7 @@ import type { AppendFailure } from "@examples/shared/adapters/outbound/EventStor
 import type { ResultAsync } from "neverthrow";
 import type { DecisionState } from "./decisionState.ts";
 import { createStreamKey } from "@examples/shared/utils/createStreamKey.ts";
+import { commandConcern } from "@examples/shared/utils/commandConcern.ts";
 import { ANCHOR_MEMBERSHIP } from "@examples/modules/membership/core/anchors.ts";
 import { evolveOpenMembership } from "./evolve.ts";
 
@@ -39,7 +40,10 @@ export class OpenMembershipRepository implements LoadDecisionState<
 
   append(events: MembershipEventV1[]): ResultAsync<void, GatewayFailure> {
     return this.eventStore
-      .append(events, {})
+      .append(
+        events,
+        Object.fromEntries(events.map((event) => [commandConcern(event.commandId), 0])),
+      )
       .mapErr((failure): GatewayFailure => ({ ...failure, code: "GATEWAY_FAILURE" }));
   }
 }

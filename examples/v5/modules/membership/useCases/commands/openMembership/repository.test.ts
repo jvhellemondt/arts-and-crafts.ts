@@ -4,6 +4,7 @@ import { OpenMembershipRepository } from "./repository.ts";
 import { ANCHOR_MEMBERSHIP } from "@examples/modules/membership/core/anchors.ts";
 import type { MembershipOpenedV1 } from "@examples/modules/membership/core/events/v1/MembershipOpenedV1.ts";
 import { createStreamKey } from "@examples/shared/utils/createStreamKey.ts";
+import { commandConcern } from "@examples/shared/utils/commandConcern.ts";
 import { OPEN_MEMBERSHIP } from "./command.ts";
 import type { MembershipEventV1 } from "@examples/modules/membership/core/events/index.ts";
 import { errAsync } from "neverthrow";
@@ -111,6 +112,29 @@ describe("OpenMembershipRepository", () => {
         },
       );
       expect(state).toMatchObject({ status: "open", id: aggregateId });
+    });
+
+    it("refuses a second append for the same command", async () => {
+      const event = makeEvent(randomUUID());
+      const recorded = { ...event, concerns: [...event.concerns, commandConcern(event.commandId)] };
+      (await repository.append([recorded])).match(
+        () => undefined,
+        (failure) => {
+          throw new Error(`Expected Ok, got Err: ${JSON.stringify(failure)}`);
+        },
+      );
+
+      const failure = (await repository.append([{ ...recorded, id: randomUUID() }])).match(
+        () => {
+          throw new Error("Expected Err, got Ok");
+        },
+        (failure) => failure,
+      );
+
+      expect(failure).toMatchObject({
+        code: "GATEWAY_FAILURE",
+        reason: `concern(s) moved on since they were read: ${commandConcern(event.commandId)}`,
+      });
     });
 
     it("returns a GatewayFailure when the event store is offline", async () => {

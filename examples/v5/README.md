@@ -27,8 +27,13 @@ Open a membership:
 ```bash
 curl -X POST http://localhost:3000/membership/open \
   -H "Content-Type: application/json" \
+  -H "X-Command-ID: $(uuidgen)" \
   -d '{"name": "Ada Lovelace", "email": "ada@example.com"}'
 ```
+
+The client chooses the command id. Send the same `X-Command-ID` when you retry:
+a command that was already recorded gets the same `202` and membership id
+again, and is not recorded twice.
 
 List memberships:
 

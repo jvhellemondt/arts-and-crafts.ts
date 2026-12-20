@@ -7,20 +7,20 @@ its lifecycle. Every other context that acts on a member knows that member
 through Membership. Payments and Conduct also send events back in, which
 Membership translates into its own commands.
 
-| Term                        | Meaning                                                                                                                                                                            |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Member                      | A person with a membership. Until the membership is activated, a prospective member.                                                                                               |
-| Membership                  | One member's lifecycle: `open` once opened, `active` once activated, `closed` once closed. Identified by a membership id, a UUIDv7 that Membership generates.                      |
-| Name                        | What the member is called.                                                                                                                                                         |
-| Email                       | The member's email address. A membership claims its email: no second membership opens with an email that is already claimed.                                                       |
-| Address                     | Where the member lives: street, an optional second line, city, an optional state, postal code and country code.                                                                    |
-| Terms of service acceptance | The version of the terms the member accepted and when they signed.                                                                                                                 |
-| Verification token          | A UUIDv7 sent in the verification email. Handing it back proves the member controls the email.                                                                                     |
-| Concern                     | What an event is about, written `<anchor>#<id>`: `Membership#<membershipId>` for a membership, `EmailRegistration#<email>` for a claimed email. A decision reads by concern.       |
-| Decision                    | What a command handler decides: accepted, with the events to append, or rejected, with a rejection. Only accepted decisions become events.                                         |
-| Outcome                     | Anything that is not an accepted decision: a rejection, a failure or an invalid request. Outcomes are staged in the outbox, best effort, and never appended to the event store.    |
-| Correlation id              | Ties together everything one request sets off. Taken from `X-Correlation-ID`, or a new UUIDv7.                                                                                     |
-| Causation id                | What caused this message. Taken from `X-Causation-ID`, or a new UUIDv7. A rejection carries the command's id instead, a policy's failure the event's id, a bounce the report's id. |
+| Term                        | Meaning                                                                                                                                                                                                                            |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Member                      | A person with a membership. Until the membership is activated, a prospective member.                                                                                                                                               |
+| Membership                  | One member's lifecycle: `open` once opened, `active` once activated, `closed` once closed. Identified by a membership id, a UUIDv7 that Membership generates.                                                                      |
+| Name                        | What the member is called.                                                                                                                                                                                                         |
+| Email                       | The member's email address. A membership claims its email: no second membership opens with an email that is already claimed.                                                                                                       |
+| Address                     | Where the member lives: street, an optional second line, city, an optional state, postal code and country code.                                                                                                                    |
+| Terms of service acceptance | The version of the terms the member accepted and when they signed.                                                                                                                                                                 |
+| Verification token          | A UUIDv7 sent in the verification email. Handing it back proves the member controls the email.                                                                                                                                     |
+| Concern                     | What an event is about, written `<anchor>#<id>`: `Membership#<membershipId>` for a membership, `EmailRegistration#<email>` for a claimed email, `Command#<commandId>` for the command that caused it. A decision reads by concern. |
+| Decision                    | What a command handler decides: accepted, with the events to append, or rejected, with a rejection. Only accepted decisions become events.                                                                                         |
+| Outcome                     | Anything that is not an accepted decision: a rejection, a failure or an invalid request. Outcomes are staged in the outbox, best effort, and never appended to the event store.                                                    |
+| Correlation id              | Ties together everything one request sets off. Taken from `X-Correlation-ID`, or a new UUIDv7.                                                                                                                                     |
+| Causation id                | What caused this message. Taken from `X-Causation-ID`, or a new UUIDv7. A rejection carries the command's id instead, a policy's failure the event's id, a bounce the report's id.                                                 |
 
 ## Context
 

@@ -66,8 +66,9 @@ decision is appended against state it never saw.
   `TEvent[]`. Implementations have to opt into `DynamicConsistencyResult`
   explicitly.
 - The example's repository does not hand the loaded versions back to its
-  `append()` yet: it passes an empty map, which guards nothing (ADR-0010). It
-  restamps the (unreachable) conflict code as `GATEWAY_FAILURE` so the handler
+  `append()` yet: it guards only the command's own concern, at version `0`
+  (ADR-0016), and none of the concerns it loaded (ADR-0010). It
+  restamps the conflict code as `GATEWAY_FAILURE` so the handler
   answers in `GatewayFailure` alone. The command handlers therefore do not
   defend their boundary end-to-end yet.
 

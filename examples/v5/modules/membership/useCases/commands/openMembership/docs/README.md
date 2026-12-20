@@ -5,14 +5,18 @@ Part of the [Membership](../../../../docs/README.md) bounded context.
 ## Overview
 
 A prospective member opens a membership with a name and an email, through
-`POST /membership/open`. Membership generates the membership id.
+`POST /membership/open`. The client chooses the command id and sends it in
+`X-Command-ID`; Membership generates the membership id.
 
 - **Accepted:** `MembershipOpened.v1` is appended to the event store, and the
   member gets `202` with the new membership id.
+- **Already recorded:** the command id has events in the event store. The
+  member gets the same `202` with the recorded membership id, and nothing is
+  appended or staged.
 - **Rejected:** a membership is already open for this email. The rejection is
   staged in the outbox and the member gets `409`.
-- **Invalid or failed:** the body is missing, malformed or does not match the
-  schema (`400`), or the event store cannot be reached (`503`). The outcome is
+- **Invalid or failed:** the command id is missing, or the body is missing,
+  malformed or does not match the schema (`400`), or the event store cannot be reached (`503`). The outcome is
   staged in the outbox.
 
 Nothing but `MembershipOpened.v1` is ever appended. Staging is best effort: if
@@ -123,17 +127,27 @@ sequenceDiagram
 
   Member->>Adapter: POST /membership/open { name, email }
   Adapter->>Adapter: metadata from X-Correlation-ID and X-Causation-ID, or new UUIDv7s
+  Adapter->>Adapter: command id from X-Command-ID
   Adapter->>Adapter: parse the JSON body
-  break no body, or malformed JSON
-    Adapter-)Outbox: stage Invalid NO_BODY or MALFORMED_JSON, best effort
+  break no command id, no body, or malformed JSON
+    Adapter-)Outbox: stage Invalid NO_COMMAND_ID, NO_BODY or MALFORMED_JSON, best effort
     Adapter-->>Member: 400 { code, reason }
+  end
+  Adapter->>EventStore: load([Command#35;commandId])
+  break event store unavailable
+    Adapter-)Outbox: stage Failure GATEWAY_FAILURE, best effort
+    Adapter-->>Member: 503 { code: GATEWAY_FAILURE }
+  end
+  break the command was already recorded
+    EventStore-->>Adapter: [MembershipOpened.v1]
+    Adapter-->>Member: 202 { accepted: true, id: recorded membershipId }
   end
   Adapter->>Adapter: parse with openMembershipSchema
   break body does not match the schema
     Adapter-)Outbox: stage Invalid PARSE_FAILED with validationErrors, best effort
     Adapter-->>Member: 400 { code, reason }
   end
-  Adapter->>Adapter: OpenMembership with a new membershipId
+  Adapter->>Adapter: OpenMembership with the command id and a new membershipId
   Adapter->>Handler: handle(OpenMembership)
   Handler->>Repository: load(membershipId, email)
   Repository->>EventStore: load([Membership#35;membershipId, EmailRegistration#35;email])
@@ -156,8 +170,8 @@ sequenceDiagram
   else no membership for this email
     Decider-->>Handler: accepted, [MembershipOpened.v1]
     Handler->>Repository: append([MembershipOpened.v1])
-    Repository->>EventStore: append(events, {})
-    alt append fails
+    Repository->>EventStore: append(events, { Command#35;commandId: 0 })
+    alt append fails, or the same command was appended in the meantime
       EventStore-->>Repository: failure
       Repository-->>Handler: GatewayFailure
       Handler-->>Adapter: GatewayFailure
@@ -199,13 +213,13 @@ and build the repository and the handler themselves.
 
 The target on AWS. None of it is provisioned yet.
 
-| Resource                                            | Used for                                  | Access pattern                                                                                                |
-| --------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| API Gateway HTTP API, route `POST /membership/open` | The request                               | Lambda proxy integration, payload format 2.0                                                                  |
-| Lambda function `openMembership`                    | Runs the Lambda inbound adapter           | One invocation per request                                                                                    |
-| DynamoDB table `event_tags`                         | Load the decision state                   | `Query` on the concern, once for `Membership#<membershipId>` and once for `EmailRegistration#<email>`         |
-| DynamoDB table `event_store`                        | Load the decision state, append the event | `BatchGetItem` on the global positions the tags point to; `TransactWriteItems` for the event and its two tags |
-| DynamoDB table `outbox`                             | Stage an outcome                          | `PutItem`                                                                                                     |
+| Resource                                            | Used for                                         | Access pattern                                                                                                                                                   |
+| --------------------------------------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API Gateway HTTP API, route `POST /membership/open` | The request                                      | Lambda proxy integration, payload format 2.0                                                                                                                     |
+| Lambda function `openMembership`                    | Runs the Lambda inbound adapter                  | One invocation per request                                                                                                                                       |
+| DynamoDB table `event_tags`                         | Find a recorded command, load the decision state | `Query` on the concern: `Command#<commandId>` first, then `Membership#<membershipId>` and `EmailRegistration#<email>`                                            |
+| DynamoDB table `event_store`                        | Load the decision state, append the event        | `BatchGetItem` on the global positions the tags point to; `TransactWriteItems` for the event and its three tags, conditional on no tag for `Command#<commandId>` |
+| DynamoDB table `outbox`                             | Stage an outcome                                 | `PutItem`                                                                                                                                                        |
 
 Today the Lambda function keeps its event store and outbox in memory: they last
 while the function stays warm, and are not shared with any other function.
@@ -215,15 +229,21 @@ while the function stays warm, and are not shared with any other function.
 | Outcome                                      | Response                          | Staged                                                       | Retried |
 | -------------------------------------------- | --------------------------------- | ------------------------------------------------------------ | ------- |
 | Accepted, `MembershipOpened.v1` appended     | `202 { accepted: true, id }`      | No: the event is in the event store                          | No      |
+| Already recorded for this command id         | `202 { accepted: true, id }`      | No: nothing new happened                                     | No      |
 | Rejection `MEMBERSHIP_ALREADY_EXISTS`        | `409 { code, reason }`            | Yes, with the command's metadata and its id as causation     | No      |
+| Invalid `NO_COMMAND_ID`                      | `400 { code, reason }`            | Yes, with the request's metadata                             | No      |
 | Invalid `NO_BODY`                            | `400 { code, reason }`            | Yes, with the request's metadata                             | No      |
 | Invalid `MALFORMED_JSON`                     | `400 { code, reason }`            | Yes, with the request's metadata                             | No      |
 | Invalid `PARSE_FAILED`                       | `400 { code, reason }`            | Yes, with `validationErrors` and the request's metadata      | No      |
 | Failure `GATEWAY_FAILURE`, on load or append | `503 { code: "GATEWAY_FAILURE" }` | Yes, with the gateway and reason, and the request's metadata | No      |
 
-Membership retries nothing. A member who retries after a `503` sends a new
-command, with a new membership id. A member who retries after a `202` that
-never arrived gets `409`, because the email is already claimed.
+Membership retries nothing; the client retries, with the same `X-Command-ID`
+([ADR-0016](../../../../../../../../packages/v5/docs/adr/0016-a-command-is-idempotent-by-its-client-chosen-id.md)).
+A retry after a `503` is handled as if it were the first attempt. A retry after
+a `202` that never arrived gets the same `202` and membership id. A rejected
+command records nothing, so its retry is decided again and gets `409` again.
+A retry with a new command id is a new command: after a `202` it gets `409`,
+because the email is already claimed.
 
 `NO_BODY` is a missing body on Lambda, and `{}` on Hono. An empty body on Hono
 is `MALFORMED_JSON`; `{}` on Lambda is `PARSE_FAILED`.
@@ -246,8 +266,12 @@ The decision reads two concerns:
 `MembershipOpened.v1` is tagged with both concerns, so the next decision for
 the same email reads it.
 
-The append guards no concern: the repository appends with an empty versions
-map. Two requests for the same email that load before either appends are both
+`MembershipOpened.v1` is also tagged with `Command#<commandId>`, so the
+adapter can find a command that was already recorded. The append guards that
+concern at version `0`: of two attempts of the same command, only one is
+appended, and the other gets `503`.
+
+The append guards no other concern. Two requests for the same email that load before either appends are both
 accepted. Guarding `EmailRegistration#<email>` at the version that was loaded
 would turn the second append into a concurrency conflict.
 
@@ -260,10 +284,11 @@ claims.
 
 `POST /membership/open`
 
-| Header             | Required | Meaning                                |
-| ------------------ | -------- | -------------------------------------- |
-| `X-Correlation-ID` | No       | Correlation id; a new UUIDv7 if absent |
-| `X-Causation-ID`   | No       | Causation id; a new UUIDv7 if absent   |
+| Header             | Required | Meaning                                                                             |
+| ------------------ | -------- | ----------------------------------------------------------------------------------- |
+| `X-Correlation-ID` | No       | Correlation id; a new UUIDv7 if absent                                              |
+| `X-Causation-ID`   | No       | Causation id; a new UUIDv7 if absent                                                |
+| `X-Command-ID`     | Yes      | Command id the client chose; the same on every retry, `400 NO_COMMAND_ID` if absent |
 
 The body is JSON, parsed with
 [`openMembershipSchema`](../adapters/inbound/schema.ts):
@@ -279,12 +304,12 @@ The body is JSON, parsed with
 
 ### Responses
 
-| Status | Body                                                                             |
-| ------ | -------------------------------------------------------------------------------- |
-| `202`  | `{ "accepted": true, "id": "<membershipId>" }`                                   |
-| `400`  | `{ "code": "NO_BODY" \| "MALFORMED_JSON" \| "PARSE_FAILED", "reason": "…" }`     |
-| `409`  | `{ "code": "MEMBERSHIP_ALREADY_EXISTS", "reason": "Membership already exists" }` |
-| `503`  | `{ "code": "GATEWAY_FAILURE" }`                                                  |
+| Status | Body                                                                                            |
+| ------ | ----------------------------------------------------------------------------------------------- |
+| `202`  | `{ "accepted": true, "id": "<membershipId>" }`                                                  |
+| `400`  | `{ "code": "NO_COMMAND_ID" \| "NO_BODY" \| "MALFORMED_JSON" \| "PARSE_FAILED", "reason": "…" }` |
+| `409`  | `{ "code": "MEMBERSHIP_ALREADY_EXISTS", "reason": "Membership already exists" }`                |
+| `503`  | `{ "code": "GATEWAY_FAILURE" }`                                                                 |
 
 ### Command
 
@@ -294,7 +319,7 @@ The body is JSON, parsed with
 | ----------- | ------------------------------------------------------------ |
 | `type`      | `"OpenMembership"`                                           |
 | `kind`      | `"command"`                                                  |
-| `id`        | UUIDv7                                                       |
+| `id`        | From `X-Command-ID`                                          |
 | `timestamp` | Milliseconds since the epoch                                 |
 | `payload`   | `{ membershipId, name, email }`, `membershipId` a new UUIDv7 |
 | `metadata`  | `{ correlationId, causationId }` from the request            |
@@ -305,17 +330,17 @@ The body is JSON, parsed with
 listMemberships and sendVerificationEmail. It is not published to other
 contexts.
 
-| Field         | Value                                                        |
-| ------------- | ------------------------------------------------------------ |
-| `type`        | `"MembershipOpened.v1"`                                      |
-| `kind`        | `"domain"`                                                   |
-| `id`          | UUIDv7                                                       |
-| `timestamp`   | Milliseconds since the epoch                                 |
-| `concerns`    | `["Membership#<membershipId>", "EmailRegistration#<email>"]` |
-| `commandId`   | The command's id                                             |
-| `commandType` | `"OpenMembership"`                                           |
-| `payload`     | `{ membershipId, name, email }`                              |
-| `metadata`    | The command's metadata                                       |
+| Field         | Value                                                                               |
+| ------------- | ----------------------------------------------------------------------------------- |
+| `type`        | `"MembershipOpened.v1"`                                                             |
+| `kind`        | `"domain"`                                                                          |
+| `id`          | UUIDv7                                                                              |
+| `timestamp`   | Milliseconds since the epoch                                                        |
+| `concerns`    | `["Membership#<membershipId>", "EmailRegistration#<email>", "Command#<commandId>"]` |
+| `commandId`   | The command's id                                                                    |
+| `commandType` | `"OpenMembership"`                                                                  |
+| `payload`     | `{ membershipId, name, email }`                                                     |
+| `metadata`    | The command's metadata                                                              |
 
 In the event store each event is stored with its global position, its concerns
 and when it was inserted.
