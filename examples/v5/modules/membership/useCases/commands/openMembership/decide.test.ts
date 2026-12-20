@@ -1,3 +1,4 @@
+import { commandConcern } from "@examples/shared/utils/commandConcern.ts";
 import { createOpenMembershipCommand, openMembershipCommandPayload } from "./command.ts";
 import { randomUUID } from "node:crypto";
 import { v7 as uuidv7 } from "uuid";
@@ -53,6 +54,7 @@ describe("decideOpenMembership", () => {
         concerns: [
           createStreamKey(ANCHOR_MEMBERSHIP, membershipId),
           createStreamKey(ANCHOR_EMAIL, command.payload.email),
+          commandConcern(command.id),
         ],
         payload: {
           membershipId: expect.any(String),

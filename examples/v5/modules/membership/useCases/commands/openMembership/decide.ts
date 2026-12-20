@@ -4,6 +4,7 @@ import { v7 as uuidv7 } from "uuid";
 import { MembershipDoesNotAlreadyExist } from "./specifications/MembershipDoesNotAlreadyExist.ts";
 import type { DecisionState } from "./decisionState.ts";
 import { createStreamKey } from "@examples/shared/utils/createStreamKey.ts";
+import { commandConcern } from "@examples/shared/utils/commandConcern.ts";
 import { ANCHOR_EMAIL, ANCHOR_MEMBERSHIP } from "@examples/modules/membership/core/anchors.ts";
 
 export function decideOpenMembership(
@@ -39,6 +40,7 @@ export function decideOpenMembership(
         concerns: [
           createStreamKey(ANCHOR_MEMBERSHIP, state.id),
           createStreamKey(ANCHOR_EMAIL, command.payload.email),
+          commandConcern(command.id),
         ],
         payload: {
           membershipId: state.id,

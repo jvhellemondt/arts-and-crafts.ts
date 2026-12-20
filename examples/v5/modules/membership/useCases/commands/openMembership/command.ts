@@ -19,12 +19,13 @@ export type OpenMembershipCommandPayload = z.output<typeof openMembershipCommand
 export function createOpenMembershipCommand(
   payload: OpenMembershipCommandPayload,
   metadata: Metadata,
+  id: string = uuidv7(),
 ): Command<typeof OPEN_MEMBERSHIP, OpenMembershipCommandPayload> {
   return {
     type: OPEN_MEMBERSHIP,
     kind: "command",
     timestamp: new Date().getTime(),
-    id: uuidv7(),
+    id,
     payload,
     metadata,
   };
@@ -33,14 +34,17 @@ export function createOpenMembershipCommand(
 export type OpenMembershipCommand = ReturnType<typeof createOpenMembershipCommand>;
 
 export function toOpenMembershipCommand({
+  id,
   payload,
   metadata,
 }: {
+  id: string;
   payload: Omit<OpenMembershipCommandPayload, "membershipId">;
   metadata: Metadata;
 }): OpenMembershipCommand {
   return createOpenMembershipCommand(
     { ...payload, membershipId: aggregateId.parse(uuidv7()) },
     metadata,
+    id,
   );
 }

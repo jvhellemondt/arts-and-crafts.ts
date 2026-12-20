@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import { InMemoryEventStore } from "@examples/shared/adapters/outbound/EventStore.InMemory.ts";
 import {
@@ -13,9 +14,15 @@ import { createOpenMembershipLambdaHandler } from "./lambda.ts";
 
 const VALID_PAYLOAD = { name: "Alice", email: "alice@example.com" };
 
-function buildEvent(body: unknown): APIGatewayProxyEventV2 {
+function buildEvent(
+  body: unknown,
+  commandId: string | null = randomUUID(),
+): APIGatewayProxyEventV2 {
   return {
-    headers: { "x-correlation-id": "correlation-1" },
+    headers: {
+      "x-correlation-id": "correlation-1",
+      ...(commandId === null ? {} : { "x-command-id": commandId }),
+    },
     body: body === undefined ? undefined : JSON.stringify(body),
   } as unknown as APIGatewayProxyEventV2;
 }
@@ -125,10 +132,41 @@ describe("createOpenMembershipLambdaHandler", () => {
     expect(JSON.parse(res.body as string)).toMatchObject({ code: "NO_BODY" });
   });
 
-  it("defaults the metadata when the event carries no headers", async () => {
+  it("returns 400 when the event carries no headers, as the command id is missing", async () => {
     const res = await invoke({
       body: JSON.stringify(VALID_PAYLOAD),
     } as unknown as APIGatewayProxyEventV2);
+    expect(res.statusCode).toBe(400);
+    expect(JSON.parse(res.body as string)).toMatchObject({ code: "NO_COMMAND_ID" });
+  });
+
+  it("returns 400 when the command id is missing, staging it", async () => {
+    const res = await invoke(buildEvent(VALID_PAYLOAD, null));
+    expect(res.statusCode).toBe(400);
+    expect(await staged()).toEqual([
+      expect.objectContaining({
+        outcome: expect.objectContaining({ kind: "invalid", code: "NO_COMMAND_ID" }),
+      }),
+    ]);
+  });
+
+  it("answers a retried command with the recorded membership id, appending nothing", async () => {
+    const commandId = randomUUID();
+    const first = await invoke(buildEvent(VALID_PAYLOAD, commandId));
+    const appendSpy = vi.spyOn(eventStore, "append");
+    const res = await invoke(buildEvent(VALID_PAYLOAD, commandId));
+    expect(res.statusCode).toBe(202);
+    expect(JSON.parse(res.body as string)).toEqual(JSON.parse(first.body as string));
+    expect(appendSpy).not.toHaveBeenCalled();
+    expect(await staged()).toEqual([]);
+  });
+
+  it("accepts a retried command whose first attempt failed", async () => {
+    const commandId = randomUUID();
+    eventStore.simulate("offline");
+    await invoke(buildEvent(VALID_PAYLOAD, commandId));
+    eventStore.restore();
+    const res = await invoke(buildEvent(VALID_PAYLOAD, commandId));
     expect(res.statusCode).toBe(202);
   });
 });

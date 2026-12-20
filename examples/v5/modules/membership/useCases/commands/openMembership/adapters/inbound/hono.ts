@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import {
   parseJsonBody,
   causationIdFromHeaders,
+  commandIdFromHeaders,
   correlationIdFromHeaders,
 } from "@arts-and-crafts/v5-hono";
 import { parseSchema } from "@arts-and-crafts/v5-utils/adapters/inbound";
@@ -22,6 +23,8 @@ import { OpenMembershipHandler } from "../../handler.ts";
 import { OpenMembershipRepository } from "../../repository.ts";
 import { toOpenMembershipCommand } from "../../command.ts";
 import { openMembershipSchema } from "./schema.ts";
+import { loadRecordedCommand } from "@examples/shared/adapters/inbound/loadRecordedCommand.ts";
+import type { OpenMembershipDecision } from "../../decision.ts";
 
 export function createOpenMembershipHonoHandler(
   eventStore: LoadDomainEvents<
@@ -33,29 +36,41 @@ export function createOpenMembershipHonoHandler(
 ) {
   const repository = new OpenMembershipRepository(eventStore);
   const handler = new OpenMembershipHandler(repository);
+  const recorded = loadRecordedCommand(eventStore);
 
   return (c: Context) => {
     return ResultAsync.combine([correlationIdFromHeaders()(c), causationIdFromHeaders()(c)])
       .map((parts): Metadata => Object.assign({}, ...parts))
       .andThen((metadata) =>
-        parseJsonBody(c)
+        commandIdFromHeaders()(c)
+          .andThen(({ commandId }) => parseJsonBody(c).map((body) => ({ commandId, body })))
           .orElse((invalid) =>
             outbox
               .stage({ ...invalid, metadata })
               .orElse(() => okAsync(undefined))
               .andThen(() => errAsync(invalid)),
           )
-          .andThen((body) =>
-            parseSchema(openMembershipSchema)(body)
-              .map((payload) => toOpenMembershipCommand({ payload, metadata }))
-              .andThen((command) => handler.handle(command))
-              .andThen((decision) =>
-                decision.accepted
-                  ? okAsync(decision)
-                  : outbox
-                      .stage(decision.rejection)
-                      .orElse(() => okAsync(undefined))
-                      .map(() => decision),
+          .andThen(({ commandId, body }) =>
+            recorded(commandId)
+              .andThen(([recordedEvent, ...recordedEvents]) =>
+                recordedEvent
+                  ? okAsync<OpenMembershipDecision>({
+                      accepted: true,
+                      events: [recordedEvent, ...recordedEvents],
+                    })
+                  : parseSchema(openMembershipSchema)(body)
+                      .map((payload) =>
+                        toOpenMembershipCommand({ id: commandId, payload, metadata }),
+                      )
+                      .andThen((command) => handler.handle(command))
+                      .andThen((decision) =>
+                        decision.accepted
+                          ? okAsync(decision)
+                          : outbox
+                              .stage(decision.rejection)
+                              .orElse(() => okAsync(undefined))
+                              .map(() => decision),
+                      ),
               )
               .orElse((outcome) =>
                 outbox

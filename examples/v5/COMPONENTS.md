@@ -487,7 +487,8 @@ This is the most fully elaborated use case in the codebase. Read it as the canon
 **What it is.** Defines:
 - `OPEN_MEMBERSHIP = "OpenMembership"` — the command type constant.
 - `openMembershipCommandPayload` — a Zod object schema validating `{ membershipId, name, email }`.
-- `createOpenMembershipCommand(payload, metadata)` — factory that produces a fully formed `Command<"OpenMembership", OpenMembershipCommandPayload>` with a new UUID v7 id and current timestamp.
+- `createOpenMembershipCommand(payload, metadata, id?)` — factory that produces a fully formed `Command<"OpenMembership", OpenMembershipCommandPayload>` with the given id (a new UUID v7 if absent) and current timestamp.
+- `toOpenMembershipCommand({ id, payload, metadata })` — what the inbound adapters call: the client's command id, the parsed body, and a new server-side `membershipId`.
 - `OpenMembershipCommand` — the inferred return type.
 
 **Why to use it.** Putting the payload schema here (rather than in the inbound adapter) means it is reusable across any transport. The adapter strips `membershipId` from the HTTP request body (it is server-generated) via `openMembershipCommandPayload.omit({ membershipId: true })`.
@@ -624,12 +625,15 @@ load(membershipId: string, email: string): ResultAsync<DecisionState, GatewayFai
 
 append(events: MembershipEventV1[]): ResultAsync<void, GatewayFailure> {
   return this.eventStore
-    .append(events, {})
+    .append(
+      events,
+      Object.fromEntries(events.map((event) => [commandConcern(event.commandId), 0])),
+    )
     .mapErr((failure): GatewayFailure => ({ ...failure, code: "GATEWAY_FAILURE" }));
 }
 ```
 
-The empty versions map guards nothing yet: the loaded versions are not handed back to the append (ADR-0013).
+The versions map guards only `Command#<commandId>` at `0`, so a command is appended at most once ([ADR-0016](../../packages/v5/docs/adr/0016-a-command-is-idempotent-by-its-client-chosen-id.md)). The loaded versions are not handed back to the append yet (ADR-0013).
 
 **Why to use it.** The handler should not know about stream keys or event evolution — that is the repository's job. The repository is the single coupling point between the domain model and the event store, for reads and for the append — see [ADR-0010](../../packages/v5/docs/adr/0010-the-command-handler-appends-through-its-repository.md).
 
@@ -687,12 +691,13 @@ Keeping it as a separate file means it can be tested independently and imported 
 **What it is.** `createOpenMembershipHonoHandler(eventStore, outbox)` builds the repository and handler and returns the Hono route handler for `POST /membership/open`.
 
 **Responsibilities:**
-1. Reads `X-Correlation-ID` and `X-Causation-ID` headers into the command's metadata.
-2. Parses the JSON body and validates it against `openMembershipSchema`.
-3. Constructs the command (with a server-side `membershipId`) and hands it to the handler.
-4. Stages the outcomes it meets in the outbox, best effort: the rejection the handler returns, as the decider made it, and a malformed body, a body that does not match the schema, or an infrastructure failure, with the request's metadata.
-5. Maps the outcome to an HTTP response:
-   - Accepted → `202` with `{ accepted: true, id }`.
+1. Reads `X-Correlation-ID` and `X-Causation-ID` headers into the command's metadata, and the client's command id from the required `X-Command-ID` header (`commandIdFromHeaders`).
+2. Parses the JSON body.
+3. Loads the events already recorded for the command id (`loadRecordedCommand`). If there are any, the command was handled before: it answers `202` with the recorded membership id and does nothing else ([ADR-0016](../../packages/v5/docs/adr/0016-a-command-is-idempotent-by-its-client-chosen-id.md)).
+4. Validates the body against `openMembershipSchema`, constructs the command (with the client's command id and a server-side `membershipId`) and hands it to the handler.
+5. Stages the outcomes it meets in the outbox, best effort: the rejection the handler returns, as the decider made it, and a missing command id, a malformed body, a body that does not match the schema, or an infrastructure failure, with the request's metadata.
+6. Maps the outcome to an HTTP response:
+   - Accepted, now or before → `202` with `{ accepted: true, id }`.
    - Rejected → `409` with `{ code, reason }`.
    - Invalid → `400` with `{ code, reason }`.
    - `GatewayFailure` → `503`.

@@ -1,8 +1,12 @@
+import { randomUUID } from "node:crypto";
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import { handler } from "./index.ts";
 
 function buildEvent(body: unknown, headers: Record<string, string> = {}): APIGatewayProxyEventV2 {
-  return { headers, body: JSON.stringify(body) } as unknown as APIGatewayProxyEventV2;
+  return {
+    headers: { "x-command-id": randomUUID(), ...headers },
+    body: JSON.stringify(body),
+  } as unknown as APIGatewayProxyEventV2;
 }
 
 // This file's handler is module-scoped (matching warm-container reuse in a

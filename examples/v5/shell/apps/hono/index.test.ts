@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createHonoApp } from "./index.ts";
 import { InMemoryEventStore } from "@examples/shared/adapters/outbound/EventStore.InMemory.ts";
 import { InMemoryOutbox } from "@examples/shared/adapters/outbound/Outbox.InMemory.ts";
@@ -26,7 +27,7 @@ describe("POST /membership/open", () => {
     const { app } = buildApp();
     const res = await app.request("/membership/open", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-command-id": randomUUID() },
       body: JSON.stringify({ name: "John Doe", email: "john@example.com" }),
     });
     expect(res.status).toBe(202);
@@ -39,7 +40,7 @@ describe("POST /membership/open", () => {
     const { app } = buildApp();
     const res = await app.request("/membership/open", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-command-id": randomUUID() },
       body: JSON.stringify({ email: "john@example.com" }),
     });
     expect(res.status).toBe(400);
@@ -50,12 +51,12 @@ describe("POST /membership/open", () => {
     const body = { name: "John Doe", email: "john@example.com" };
     await app.request("/membership/open", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-command-id": randomUUID() },
       body: JSON.stringify(body),
     });
     const res = await app.request("/membership/open", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-command-id": randomUUID() },
       body: JSON.stringify(body),
     });
     expect(res.status).toBe(409);
@@ -70,7 +71,7 @@ describe("POST /membership/open", () => {
     eventStore.simulate("offline");
     const res = await app.request("/membership/open", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-command-id": randomUUID() },
       body: JSON.stringify({ name: "John Doe", email: "john@example.com" }),
     });
     expect(res.status).toBe(503);
