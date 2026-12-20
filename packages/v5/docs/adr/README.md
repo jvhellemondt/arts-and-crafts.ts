@@ -41,6 +41,7 @@ one-ADR-per-topic set.)
 - [ADR-0013: Append Guards a Dynamic Consistency Boundary via Per-Concern Versions](./0013-append-guards-a-dynamic-consistency-boundary.md)
 - [ADR-0014: A Rejection Is Colocated With Its Specification](./0014-a-rejection-is-colocated-with-its-specification.md)
 - [ADR-0015: Architecture Docs per Bounded Context and Use Case](./0015-architecture-docs-per-bounded-context-and-use-case.md)
+- [ADR-0016: A Command Is Idempotent by Its Client-Chosen Id](./0016-a-command-is-idempotent-by-its-client-chosen-id.md)
 
 ## Contributing
 
