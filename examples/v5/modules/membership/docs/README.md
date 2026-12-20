@@ -20,6 +20,7 @@ Membership translates into its own commands.
 | Decision                    | What a command handler decides: accepted, with the events to append, or rejected, with a rejection. Only accepted decisions become events.                                                                                         |
 | Outcome                     | Anything that is not an accepted decision: a rejection, a failure or an invalid request. Outcomes are staged in the outbox, best effort, and never appended to the event store.                                                    |
 | Correlation id              | Ties together everything one request sets off. Taken from `X-Correlation-ID`, or a new UUIDv7.                                                                                                                                     |
+| Command id                  | The client's id for a command. Taken from `X-Command-ID`, which is required, and sent again unchanged on a retry, so a command already recorded is answered, not handled twice.                                                    |
 | Causation id                | What caused this message. Taken from `X-Causation-ID`, or a new UUIDv7. A rejection carries the command's id instead, a policy's failure the event's id, a bounce the report's id.                                                 |
 
 ## Context
