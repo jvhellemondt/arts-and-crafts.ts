@@ -1,3 +1,5 @@
+import type { StreamKey } from "@arts-and-crafts/v5/adapters/outbound/shapes";
+
 export type DecisionState =
   | {
       status: "initial";
@@ -9,3 +11,8 @@ export type DecisionState =
       name: string;
       email: string;
     };
+
+export type LoadedDecisionState = {
+  readonly state: DecisionState;
+  readonly versions: Record<StreamKey, number>;
+};

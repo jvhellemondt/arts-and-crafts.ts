@@ -7,4 +7,5 @@
 5. Because the command id is stored with its events, we can tell whether a command was already handled. The client chooses the command id and sends the same one on a retry ([ADR-0016](../adr/0016-a-command-is-idempotent-by-its-client-chosen-id.md)).
 6. The inbound adapter looks up `Command#<commandId>` before it handles the command. If there are events, it answers from them instead of deciding again.
 7. The append guards `Command#<commandId>` at version `0`, so two concurrent attempts of the same command are never both recorded.
-8. Only accepted decisions become events. Rejections, failures and invalid requests are staged in the outbox ([ADR-0005](../adr/0005-policies-and-the-outcome-outbox.md)).
+8. When an append fails because a concern the decision read moved on, the command handler loads and decides once more. When the command's own concern moved on, the command was recorded meanwhile, so it does not decide again.
+9. Only accepted decisions become events. Rejections, failures and invalid requests are staged in the outbox ([ADR-0005](../adr/0005-policies-and-the-outcome-outbox.md)).

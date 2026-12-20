@@ -25,7 +25,7 @@ Rel(handler, repository, "load, append")
 Rel(handler, decider, "decideOpenMembership")
 Rel(repository, decider, "evolveOpenMembership")
 Rel(decider, spec, "isSatisfiedBy")
-Rel(repository, eventStore, "load(concerns), append(events, {})")
+Rel(repository, eventStore, "load(concerns), append(events, versions)")
 
 SHOW_LEGEND()
 @enduml

@@ -34,7 +34,8 @@ command's events.
   the recorded membership id) without running the handler again. Otherwise it
   handles the command as usual.
 - **The append guards the command concern at version `0`.** The repository
-  appends with `{ "Command#<commandId>": 0 }` (ADR-0013). If two attempts of
+  appends with the versions it loaded plus `{ "Command#<commandId>": 0 }`
+  (ADR-0013). If two attempts of
   the same command both miss the lookup, only one append lands. The other gets
   `CONCURRENCY_CONFLICT` and answers `503`, and its next retry finds the
   recorded events.
