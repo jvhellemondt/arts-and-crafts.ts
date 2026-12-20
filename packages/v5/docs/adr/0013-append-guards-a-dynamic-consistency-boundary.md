@@ -31,7 +31,8 @@ decision is appended against state it never saw.
 - `InMemoryEventStore` (`examples/v5`) implements both.
   `LoadDomainEvents<TEvent, ResultAsync<DynamicConsistencyResult<TEvent>, GatewayFailure>>`
   is what its `load()` returns, and its `append()` fails with
-  `AppendFailure = GatewayFailure | CONCURRENCY_CONFLICT`. Its `versions`
+  `AppendFailure = GatewayFailure | CONCURRENCY_CONFLICT`, where the conflict
+  names the concerns that moved on. Its `versions`
   argument is optional, so a caller with no boundary to defend can still
   append unconditionally.
 
@@ -65,12 +66,12 @@ decision is appended against state it never saw.
 - `LoadDomainEvents` keeps its generic `TResult`, and its default is still
   `TEvent[]`. Implementations have to opt into `DynamicConsistencyResult`
   explicitly.
-- The example's repository does not hand the loaded versions back to its
-  `append()` yet: it guards only the command's own concern, at version `0`
-  (ADR-0016), and none of the concerns it loaded (ADR-0010). It
-  restamps the conflict code as `GATEWAY_FAILURE` so the handler
-  answers in `GatewayFailure` alone. The command handlers therefore do not
-  defend their boundary end-to-end yet.
+- A caller has to hand the loaded versions back itself. The example's
+  openMembership repository appends with the versions it loaded, plus the
+  command's own concern at version `0` (ADR-0016). When only a concern it read
+  moved on, its handler loads and decides once more; when the command's own
+  concern moved on, the same command was recorded meanwhile, and the handler
+  fails instead. It answers a conflict it gives up on as `GATEWAY_FAILURE`.
 
 ## Alternatives Considered
 

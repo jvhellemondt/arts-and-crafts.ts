@@ -187,6 +187,7 @@ describe("in-memory event store", () => {
         code: "CONCURRENCY_CONFLICT",
         gateway: "InMemoryEventStore",
         reason: `concern(s) moved on since they were read: ${streamKeys[0][0]}`,
+        concerns: [streamKeys[0][0]],
       });
     });
 

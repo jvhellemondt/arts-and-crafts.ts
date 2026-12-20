@@ -24,22 +24,23 @@ guideline is applied to it, one use case at a time.
 
 ## Decision
 
-### 1. Two kinds of page, each in a `docs/` folder
+### 1. Two kinds of page, in the example's `docs/` folder
 
-Each module under `examples/v5/modules/` (ADR-0001) is one bounded context, and
-its architecture docs live in `docs/` folders inside it:
+Each module under `examples/v5/modules/` (ADR-0001) is one bounded context. Its
+architecture docs live in the example's docs folder, under
+`examples/v5/docs/modules/<context>/`, at the same paths as the code they
+describe:
 
-- **The bounded context page**, `modules/<context>/docs/README.md`, is the
+- **The bounded context page**, `docs/modules/<context>/README.md`, is the
   context's overview.
 - **A use case page**,
-  `modules/<context>/useCases/<kind>/<useCase>/docs/README.md`, sits in the use
-  case's folder, next to its code. `<kind>` is `commands`, `queries` or
-  `policies`.
+  `docs/modules/<context>/useCases/<kind>/<useCase>/README.md`, is at its use
+  case's path. `<kind>` is `commands`, `queries` or `policies`.
 
-A page's diagrams sit beside it in its `docs/` folder.
+A page's diagrams sit beside it.
 
-The module's root keeps a `README.md` of its own: what the module is, how its
-folders are laid out, and where its docs are.
+The module's root, `modules/<context>/`, keeps a `README.md` of its own: what
+the module is, how its folders are laid out, and where its docs are.
 
 The context page draws the context once, at C4 levels 1 and 2 plus its
 deployment. A use case page zooms in to levels 3 and 4.
@@ -128,8 +129,9 @@ built for a larger process has no Process section.
 
 ### 5. The pages are self-contained
 
-A page links only to pages and files inside its bounded context's folder. It
-does not link to decision records, shared code, the shell or other bounded
+A page links only to its own bounded context: its docs folder,
+`docs/modules/<context>/`, and its module folder, `modules/<context>/`. It does
+not link to decision records, shared code, the shell or other bounded
 contexts. What a reader needs from them is stated on the page itself. Another
 bounded context appears by name, with the contract between the two spelled out.
 
@@ -140,7 +142,7 @@ Each diagram uses the notation that draws it best. As a starting point:
 | Diagram | Notation | Why |
 | ------- | -------- | --- |
 | Sequence | Mermaid | renders inline on GitHub and reads well |
-| Event model, process | Mermaid block diagram | a grid keeps each lane on its row, inline |
+| Event model, process | Mermaid flowchart | renders inline on GitHub, one column per slice |
 | C4 context, containers, components | PlantUML with C4-PlantUML | real C4 shapes and layout |
 | Deployment | PlantUML with AWS Icons for PlantUML | AWS resources as AWS draws them |
 
@@ -150,11 +152,16 @@ path, because GitHub does not render PlantUML. It includes only from
 PlantUML's standard library (`<C4/…>`, and `<awslib20/…>` for the current AWS
 icons), so it renders without a network.
 
-An event model reads left to right as a timeline:
+An event model reads left to right as a timeline, one column per slice, in the
+order the slices happen. Each slice is a subgraph drawn top to bottom:
 
-- triggers (people, external systems, automations) at the top;
-- commands and read models in the middle;
-- events at the bottom.
+- its trigger (a person, an external system or an automation) at the top;
+- its command or read model in the middle;
+- its events at the bottom.
+
+Slices are linked by what passes between them, such as the event a policy
+reacts to. Mermaid lays the columns out itself, so the rows line up across
+slices only roughly.
 
 Commands are blue, events orange, read models green and automations grey.
 
@@ -166,11 +173,11 @@ Commands are blue, events orange, read models green and automations grey.
 - **Drawn once, not per use case.** The context, containers and deployment are
   the same for every use case of a context, so they live on the context page
   and do not drift between copies.
-- **Next to the code, apart from it.** A use case's `docs/` folder is in the
-  use case's folder, so its page changes in the same review as the code it
-  describes and moves with its context. The page and its diagrams stay out of
-  the code files. A `docs/README.md` renders when its folder is opened on
-  GitHub.
+- **The docs mirror the code.** A page is at its code's path under
+  `docs/modules/`, so the page for a use case is found from its folder, and
+  all of the example's docs are in one place. The pages and their diagrams
+  stay out of the code tree. A `README.md` renders when its folder is opened
+  on GitHub.
 - **The module's README is the way in.** It says what the module is and where
   to look, so a reader who opens the module is not dropped into its
   architecture.
@@ -191,8 +198,9 @@ Commands are blue, events orange, read models green and automations grey.
 
 - One place per bounded context to start reading, and one per use case to go
   deeper.
-- Architecture docs are reviewed with the code they describe.
-- A context's docs can be read, moved or split out with it.
+- The example's docs are in one folder, and each page is at its code's path.
+- A context's docs can be read, moved or split out with it, as one folder
+  under `docs/modules/`.
 
 ### Negative
 
@@ -203,6 +211,11 @@ Commands are blue, events orange, read models green and automations grey.
   pages, so changing it means updating each of them.
 - PlantUML needs the PlantUML CLI to render, and a committed `.svg` goes stale
   when its source changes without a re-render. Nothing checks that yet.
+- A page lives apart from its code. Moving or renaming a use case means
+  moving its page too, and a review of the code does not show the page unless
+  it is changed with it.
+- Mermaid places a flowchart's nodes itself, so an event model's lanes are
+  only roughly aligned.
 - No use case has a page until the guideline is applied to it.
 
 ## Alternatives Considered
@@ -241,16 +254,25 @@ the links break when the other side moves or changes.
 icons. PlantUML does not render inline on GitHub, so even a simple sequence
 diagram would need a rendered file.
 
-### Alternative 7: Structurizr DSL as the C4 model
+### Alternative 7: A Mermaid block diagram, or PlantUML, for event models
+
+A grid keeps triggers, commands and events on exact rows.
+
+**Rejected because:** GitHub does not render Mermaid's block diagram. PlantUML
+would draw exact lanes but needs a rendered file, where a flowchart renders
+inline.
+
+### Alternative 8: Structurizr DSL as the C4 model
 
 **Rejected because:** one model with many views is attractive, but it needs its
 own tooling to render, and its views live apart from the pages.
 
-### Alternative 8: One `docs/` folder per bounded context, for all its pages
+### Alternative 9: A `docs/` folder in each module and each use case folder
 
-**Rejected because:** it puts the use case pages away from the use case code.
+**Rejected because:** the docs are spread through the code tree, so there is no
+one place to read them, and each module mixes docs folders in with its code.
 
-### Alternative 9: The pages as the module's and the use cases' `README.md`
+### Alternative 10: The pages as the module's and the use cases' `README.md`
 
 **Rejected because:** the pages' diagram sources and renders mix with the code
 files, and the module's README becomes its architecture page instead of the way

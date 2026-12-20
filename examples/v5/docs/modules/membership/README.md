@@ -12,7 +12,7 @@ Membership translates into its own commands.
 | Member                      | A person with a membership. Until the membership is activated, a prospective member.                                                                                                                                               |
 | Membership                  | One member's lifecycle: `open` once opened, `active` once activated, `closed` once closed. Identified by a membership id, a UUIDv7 that Membership generates.                                                                      |
 | Name                        | What the member is called.                                                                                                                                                                                                         |
-| Email                       | The member's email address. A membership claims its email: no second membership opens with an email that is already claimed.                                                                                                       |
+| Email                       | The member's email address, trimmed and lowercased. A membership claims its email: no second membership opens with an email that is already claimed.                                                                                                       |
 | Address                     | Where the member lives: street, an optional second line, city, an optional state, postal code and country code.                                                                                                                    |
 | Terms of service acceptance | The version of the terms the member accepted and when they signed.                                                                                                                                                                 |
 | Verification token          | A UUIDv7 sent in the verification email. Handing it back proves the member controls the email.                                                                                                                                     |
@@ -69,18 +69,23 @@ Source: [deployment.puml](deployment.puml).
 | Container                  | AWS resource                                                                                                                          |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | HTTP API                   | API Gateway HTTP API, payload format 2.0, with a Lambda function per route: `openMembership`, `listMemberships`, `reportEmailBounce`. |
-| Event store                | DynamoDB tables `event_store`, keyed by global position, and `event_tags`, keyed by concern.                                          |
+| Event store                | DynamoDB tables `event_store`, keyed by global position, and `event_tags`, keyed by concern. `event_store` has a stream of new items. |
 | Outbox                     | DynamoDB table `outbox`, keyed by id.                                                                                                 |
-| sendVerificationEmail      | Lambda function `sendVerificationEmail`, run every minute by EventBridge Scheduler.                                                   |
-| listMemberships projector  | Lambda function `listMembershipsProjector`, run every minute by EventBridge Scheduler.                                                |
+| sendVerificationEmail      | Lambda function `sendVerificationEmail`, woken by the stream on `event_store`. It reads the event store from its checkpoint.          |
+| listMemberships projector  | Lambda function `listMembershipsProjector`, woken by the stream on `event_store`. It reads the event store from its checkpoint.       |
 | listMemberships read model | DynamoDB table `projections`, one item per projection with its checkpoint.                                                            |
 | Checkpoint store           | DynamoDB table `checkpoints`, one item per subscription.                                                                              |
+
+The stream only wakes the two functions. Each reads the event store from its
+checkpoint, not from the stream records, so a batch delivered twice changes
+nothing. A DynamoDB stream serves at most two readers without throttling, so a
+third subscription needs a fan-out.
 
 ## Use cases
 
 ### Commands
 
-- [openMembership](../useCases/commands/openMembership/docs/README.md): a prospective
+- [openMembership](useCases/commands/openMembership/README.md): a prospective
   member opens a membership with a name and an email.
 - verifyEmail: the member hands back the verification token. Not built yet.
 - acceptTermsOfService: the member accepts a version of the terms. Not built

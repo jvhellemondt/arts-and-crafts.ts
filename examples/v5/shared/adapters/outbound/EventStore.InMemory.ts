@@ -32,7 +32,10 @@ type EventTagRow = {
 
 export type AppendFailure =
   | GatewayFailure
-  | (Failure<"CONCURRENCY_CONFLICT"> & { readonly gateway: string });
+  | (Failure<"CONCURRENCY_CONFLICT"> & {
+      readonly gateway: string;
+      readonly concerns: readonly StreamKey[];
+    });
 
 export class InMemoryEventStore<TEvent extends DomainEvent>
   implements
@@ -153,6 +156,7 @@ export class InMemoryEventStore<TEvent extends DomainEvent>
         code: "CONCURRENCY_CONFLICT" as const,
         gateway: "InMemoryEventStore",
         reason: `concern(s) moved on since they were read: ${stale.join(", ")}`,
+        concerns: stale,
       });
     });
   }
