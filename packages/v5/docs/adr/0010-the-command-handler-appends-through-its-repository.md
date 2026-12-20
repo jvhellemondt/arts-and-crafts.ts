@@ -19,36 +19,41 @@ A command handler ends with a `Decision` (ADR-0003):
 
 ```ts
 // examples/v5/modules/membership/useCases/commands/openMembership/repository.ts
-append(events: MembershipEventV1[]): ResultAsync<void, GatewayFailure> {
-  return this.eventStore
-    .append(
-      events,
-      Object.fromEntries(events.map((event) => [commandConcern(event.commandId), 0])),
-    )
-    .mapErr((failure): GatewayFailure => ({ ...failure, code: "GATEWAY_FAILURE" }));
+append(
+  events: MembershipEventV1[],
+  versions: Record<StreamKey, number>,
+): ResultAsync<void, AppendFailure> {
+  return this.eventStore.append(events, {
+    ...versions,
+    ...Object.fromEntries(events.map((event) => [commandConcern(event.commandId), 0])),
+  });
 }
 ```
 
-A concurrency conflict from the append guard (ADR-0013) reaches the handler as a
-`GatewayFailure`, like any other failed append.
+The append is guarded by the versions the decision was made on (ADR-0013). A
+failed append, a concurrency conflict included, reaches the handler as it is.
 
 **2. The handler appends only an accepted decision, and returns the decision
 either way.**
 
 ```ts
-handle(command: OpenMembershipCommand): ResultAsync<OpenMembershipDecision, GatewayFailure> {
+private attempt(
+  command: OpenMembershipCommand,
+): ResultAsync<OpenMembershipDecision, AppendFailure> {
   return this.repository
     .load(command.payload.membershipId, command.payload.email)
-    .map((state) => decideOpenMembership(state, command))
-    .andThen((decision) =>
-      decision.accepted
-        ? this.repository.append(decision.events).map(() => decision)
-        : okAsync(decision),
-    );
+    .andThen(({ state, versions }) => {
+      const decision = decideOpenMembership(state, command);
+      return decision.accepted
+        ? this.repository.append(decision.events, versions).map(() => decision)
+        : okAsync(decision);
+    });
 }
 ```
 
-A rejected decision stays in the Ok channel (ADR-0008).
+A rejected decision stays in the Ok channel (ADR-0008). On a conflict over a
+concern the decision read, `handle` runs the attempt once more (ADR-0013). Any
+failure it gives up on reaches the caller as a `GatewayFailure`.
 
 **3. The inbound adapter stages the rejection, best effort.** It is the caller
 that gets the rejection back, so it stages it in the outbox (ADR-0005), the way

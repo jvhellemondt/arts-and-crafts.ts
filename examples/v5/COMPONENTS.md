@@ -609,31 +609,33 @@ It sits next to its specification because that specification always has this rej
 
 **What it is.** `OpenMembershipRepository` bridges the event store and the decider. It:
 
-- implements `LoadDecisionState<MembershipEventV1, ResultAsync<DecisionState, GatewayFailure>>` — loads events for both the membership and email stream keys, then calls `evolveOpenMembership`;
-- appends the events of an accepted decision through `append(events)`, reporting any append failure, a lost race on the consistency boundary included, as a `GatewayFailure`.
+- implements `LoadDecisionState<LoadedDecisionState, ResultAsync<LoadedDecisionState, GatewayFailure>>` — loads events for both the membership and email stream keys, calls `evolveOpenMembership`, and returns the state with the version of each concern it read;
+- appends the events of an accepted decision through `append(events, versions)`, and returns a failed append as an `AppendFailure`. A `CONCURRENCY_CONFLICT` names the concerns that moved on.
 
 ```ts
-load(membershipId: string, email: string): ResultAsync<DecisionState, GatewayFailure> {
+load(membershipId: string, email: string): ResultAsync<LoadedDecisionState, GatewayFailure> {
   const streamKeys = [
     createStreamKey(ANCHOR_MEMBERSHIP, membershipId),
-    createStreamKey("EmailRegistration", email),
+    createStreamKey(ANCHOR_EMAIL, email),
   ];
-  return this.eventStore
-    .load(streamKeys)
-    .map(({ events }) => evolveOpenMembership(membershipId, events));
+  return this.eventStore.load(streamKeys).map(({ events, versions }) => ({
+    state: evolveOpenMembership(membershipId, events),
+    versions,
+  }));
 }
 
-append(events: MembershipEventV1[]): ResultAsync<void, GatewayFailure> {
-  return this.eventStore
-    .append(
-      events,
-      Object.fromEntries(events.map((event) => [commandConcern(event.commandId), 0])),
-    )
-    .mapErr((failure): GatewayFailure => ({ ...failure, code: "GATEWAY_FAILURE" }));
+append(
+  events: MembershipEventV1[],
+  versions: Record<StreamKey, number>,
+): ResultAsync<void, AppendFailure> {
+  return this.eventStore.append(events, {
+    ...versions,
+    ...Object.fromEntries(events.map((event) => [commandConcern(event.commandId), 0])),
+  });
 }
 ```
 
-The versions map guards only `Command#<commandId>` at `0`, so a command is appended at most once ([ADR-0016](../../packages/v5/docs/adr/0016-a-command-is-idempotent-by-its-client-chosen-id.md)). The loaded versions are not handed back to the append yet (ADR-0013).
+The versions map guards each concern the decision read at its loaded version, so a decision made on stale state is refused (ADR-0013), and `Command#<commandId>` at `0`, so a command is appended at most once ([ADR-0016](../../packages/v5/docs/adr/0016-a-command-is-idempotent-by-its-client-chosen-id.md)).
 
 **Why to use it.** The handler should not know about stream keys or event evolution — that is the repository's job. The repository is the single coupling point between the domain model and the event store, for reads and for the append — see [ADR-0010](../../packages/v5/docs/adr/0010-the-command-handler-appends-through-its-repository.md).
 
@@ -646,27 +648,39 @@ The versions map guards only `Command#<commandId>` at `0`, so a command is appen
 **What it is.** `OpenMembershipHandler` implements `HandleCommand<OpenMembershipCommand, ResultAsync<OpenMembershipDecision, GatewayFailure>>`. It orchestrates the full command processing flow as one neverthrow chain, with the repository as its only dependency:
 
 ```
-load state → decide → append the events if accepted → return decision
+load state → decide → append the events if accepted → once more on a conflict over a read concern → return decision
 ```
 
 ```ts
 handle(command: OpenMembershipCommand): ResultAsync<OpenMembershipDecision, GatewayFailure> {
+  return this.attempt(command)
+    .orElse((failure) =>
+      isConflictOverTheDecision(failure, command) ? this.attempt(command) : errAsync(failure),
+    )
+    .mapErr((failure): GatewayFailure => ({ ...failure, code: "GATEWAY_FAILURE" }));
+}
+
+private attempt(
+  command: OpenMembershipCommand,
+): ResultAsync<OpenMembershipDecision, AppendFailure> {
   return this.repository
     .load(command.payload.membershipId, command.payload.email)
-    .map((state) => decideOpenMembership(state, command))
-    .andThen((decision) =>
-      decision.accepted
-        ? this.repository.append(decision.events).map(() => decision)
-        : okAsync(decision),
-    );
+    .andThen(({ state, versions }) => {
+      const decision = decideOpenMembership(state, command);
+      return decision.accepted
+        ? this.repository.append(decision.events, versions).map(() => decision)
+        : okAsync(decision);
+    });
 }
 ```
+
+`isConflictOverTheDecision` is true for a `CONCURRENCY_CONFLICT` that does not name `Command#<commandId>`: another command claimed a concern the decision read, so deciding again on fresh state gives the right answer, usually a rejection. When the command's own concern moved, the same command was appended meanwhile, and the handler does not decide again.
 
 Only an accepted decision writes anything. A rejected decision is returned as it is, for the inbound adapter to stage and answer.
 
 **Return type contract:**
 - `Ok(decision)` where `decision.accepted` is `true` or `false` — both an accepted and a rejected decision are success values (ADR-009); the domain saying no is not an infrastructure error.
-- `Err(GatewayFailure)` — infrastructure failed, either at `load` or at `append`. All gateways are called sequentially (never combined), so one `GatewayFailure` value is enough — see [ADR-0010](../../packages/v5/docs/adr/0010-the-command-handler-appends-through-its-repository.md).
+- `Err(GatewayFailure)` — infrastructure failed at `load` or at `append`, or the append conflicted and the handler gave up: the same command was appended meanwhile, or the second attempt conflicted too. All gateways are called sequentially (never combined), so one `GatewayFailure` value is enough — see [ADR-0010](../../packages/v5/docs/adr/0010-the-command-handler-appends-through-its-repository.md).
 
 ---
 
