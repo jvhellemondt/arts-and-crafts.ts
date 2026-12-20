@@ -4,7 +4,7 @@ sequenceDiagram
   participant Adapter as Inbound adapter<br/>(Hono or Lambda)
   participant Handler as OpenMembershipHandler
   participant Repository as OpenMembershipRepository
-  participant Decider as decideOpenMembership
+  participant Decider as decide
   participant EventStore as Event store
   participant Outbox
 
@@ -42,9 +42,9 @@ sequenceDiagram
     Adapter-->>Member: 503 { code: GATEWAY_FAILURE }
   end
   EventStore-->>Repository: events and versions
-  Repository->>Repository: evolveOpenMembership into a DecisionState
+  Repository->>Repository: evolve into a DecisionState
   Repository-->>Handler: DecisionState and versions
-  Handler->>Decider: decideOpenMembership(state, command)
+  Handler->>Decider: decide(state, command)
   alt a membership is already open for this email
     Decider-->>Handler: rejected, MembershipAlreadyExists
     Handler-->>Adapter: rejected decision

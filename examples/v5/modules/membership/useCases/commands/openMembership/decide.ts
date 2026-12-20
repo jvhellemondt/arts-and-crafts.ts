@@ -7,7 +7,7 @@ import { createStreamKey } from "@examples/shared/utils/createStreamKey.ts";
 import { commandConcern } from "@examples/shared/utils/commandConcern.ts";
 import { ANCHOR_EMAIL, ANCHOR_MEMBERSHIP } from "@examples/modules/membership/core/anchors.ts";
 
-export function decideOpenMembership(
+export function decide(
   state: DecisionState,
   command: OpenMembershipCommand,
 ): OpenMembershipDecision {

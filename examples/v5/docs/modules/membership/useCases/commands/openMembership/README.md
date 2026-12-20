@@ -156,7 +156,7 @@ The decision reads two concerns:
 - `EmailRegistration#<email>`: every membership opened with this email. This is
   what keeps an email to one membership.
 
-[`evolveOpenMembership`](../../../../../../modules/membership/useCases/commands/openMembership/evolve.ts) folds the events of both into a
+[`evolve`](../../../../../../modules/membership/useCases/commands/openMembership/evolve.ts) folds the events of both into a
 `DecisionState`: `initial` with the id, or `open` with the id, name and email.
 `MembershipOpened.v1` is tagged with both concerns, so the next decision for
 the same email reads it.

@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { OPEN_MEMBERSHIP } from "./command.ts";
 import type { StreamKey } from "@arts-and-crafts/v5/adapters/outbound/shapes";
 import { createStreamKey } from "@examples/shared/utils/createStreamKey.ts";
-import { evolveOpenMembership } from "./evolve.ts";
+import { evolve } from "./evolve.ts";
 
 const makeMembershipOpenedV1 = (concerns: StreamKey[]): MembershipOpenedV1 => ({
   type: "MembershipOpened.v1",
@@ -18,30 +18,30 @@ const makeMembershipOpenedV1 = (concerns: StreamKey[]): MembershipOpenedV1 => ({
   commandType: OPEN_MEMBERSHIP,
 });
 
-describe("evolveOpenMembership", () => {
+describe("evolve", () => {
   const aggregateId = randomUUID();
 
   it("returns the initial state when given no events", () => {
-    const state = evolveOpenMembership(aggregateId, []);
+    const state = evolve(aggregateId, []);
     expect(state).toEqual({ status: "initial", id: aggregateId });
   });
 
   it("ignores unknown event types and returns the current state", () => {
     const unknown = { type: "Unknown.v1" } as unknown as MembershipOpenedV1;
-    const state = evolveOpenMembership(aggregateId, [unknown]);
+    const state = evolve(aggregateId, [unknown]);
     expect(state).toEqual({ status: "initial", id: aggregateId });
   });
 
   describe("MembershipOpened.v1", () => {
     it("transitions to open status", () => {
-      const state = evolveOpenMembership(aggregateId, [
+      const state = evolve(aggregateId, [
         makeMembershipOpenedV1([createStreamKey(ANCHOR_MEMBERSHIP, aggregateId)]),
       ]);
       expect(state.status).toBe("open");
     });
 
     it("sets name and email from the event payload", () => {
-      const state = evolveOpenMembership(aggregateId, [
+      const state = evolve(aggregateId, [
         makeMembershipOpenedV1([createStreamKey(ANCHOR_MEMBERSHIP, aggregateId)]),
       ]);
       if (state.status !== "open") return;
@@ -50,7 +50,7 @@ describe("evolveOpenMembership", () => {
     });
 
     it("preserves the aggregate id", () => {
-      const state = evolveOpenMembership(aggregateId, [
+      const state = evolve(aggregateId, [
         makeMembershipOpenedV1([createStreamKey(ANCHOR_MEMBERSHIP, aggregateId)]),
       ]);
       expect(state.id).toBe(aggregateId);

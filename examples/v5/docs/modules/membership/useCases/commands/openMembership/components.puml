@@ -10,7 +10,7 @@ Container_Boundary(api, "HTTP API: POST /membership/open") {
   Component(schema, "openMembershipSchema", "zod", "name and email")
   Component(handler, "OpenMembershipHandler", "HandleCommand", "Loads, decides, appends what was accepted")
   Component(repository, "OpenMembershipRepository", "LoadDecisionState", "Loads the decision state of both concerns, appends accepted events")
-  Component(decider, "decideOpenMembership, evolveOpenMembership", "Pure functions", "Folds events into a decision state, decides on the command")
+  Component(decider, "decide, evolve", "Pure functions", "Folds events into a decision state, decides on the command")
   Component(spec, "MembershipDoesNotAlreadyExist", "EvaluateCandidate", "No membership is open for this id or email")
 }
 
@@ -22,8 +22,8 @@ Rel(inbound, schema, "Parses the body with")
 Rel(inbound, handler, "handle(OpenMembership)")
 Rel(inbound, outbox, "stage(outcome)")
 Rel(handler, repository, "load, append")
-Rel(handler, decider, "decideOpenMembership")
-Rel(repository, decider, "evolveOpenMembership")
+Rel(handler, decider, "decide")
+Rel(repository, decider, "evolve")
 Rel(decider, spec, "isSatisfiedBy")
 Rel(repository, eventStore, "load(concerns), append(events, versions)")
 

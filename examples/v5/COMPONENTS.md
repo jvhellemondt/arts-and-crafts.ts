@@ -353,7 +353,7 @@ if (isFailure(result)) {
 **What it is.** Narrows a `Decision<TEvent, TRejection>` to `Rejected<TRejection>` by checking `!value.accepted`.
 
 ```ts
-const decision = decideOpenMembership(state, command);
+const decision = decide(state, command);
 if (isRejection(decision)) {
   return decision.rejection; // MembershipAlreadyExists
 }
@@ -522,14 +522,14 @@ type DecisionState =
 
 **Type:** State reducer (evolve function)
 
-**What it is.** `evolveOpenMembership(aggregateId, events)` folds an array of `MembershipEventV1` events into a `DecisionState`, starting from `{ status: "initial", id: aggregateId }`.
+**What it is.** `evolve(aggregateId, events)` folds an array of `MembershipEventV1` events into a `DecisionState`, starting from `{ status: "initial", id: aggregateId }`.
 
 ```ts
 case "MembershipOpened.v1":
   return { status: "open", id: state.id, name: event.payload.name, email: event.payload.email };
 ```
 
-**Why to use it.** This is the event sourcing reconstruction step. The repository loads raw events from the store, then calls `evolveOpenMembership` to produce the current state before handing it to the decider. The function is pure — given the same events it always returns the same state — making it trivially testable.
+**Why to use it.** This is the event sourcing reconstruction step. The repository loads raw events from the store, then calls `evolve` to produce the current state before handing it to the decider. The function is pure — given the same events it always returns the same state — making it trivially testable.
 
 ---
 
@@ -537,7 +537,7 @@ case "MembershipOpened.v1":
 
 **Type:** Decider function
 
-**What it is.** `decideOpenMembership(state, command)` applies business rules and returns an `OpenMembershipDecision`.
+**What it is.** `decide(state, command)` applies business rules and returns an `OpenMembershipDecision`.
 
 **Logic:**
 1. Check `MembershipDoesNotAlreadyExist` specification against `state`.
@@ -609,7 +609,7 @@ It sits next to its specification because that specification always has this rej
 
 **What it is.** `OpenMembershipRepository` bridges the event store and the decider. It:
 
-- implements `LoadDecisionState<LoadedDecisionState, ResultAsync<LoadedDecisionState, GatewayFailure>>` — loads events for both the membership and email stream keys, calls `evolveOpenMembership`, and returns the state with the version of each concern it read;
+- implements `LoadDecisionState<LoadedDecisionState, ResultAsync<LoadedDecisionState, GatewayFailure>>` — loads events for both the membership and email stream keys, calls `evolve`, and returns the state with the version of each concern it read;
 - appends the events of an accepted decision through `append(events, versions)`, and returns a failed append as an `AppendFailure`. A `CONCURRENCY_CONFLICT` names the concerns that moved on.
 
 ```ts
@@ -619,7 +619,7 @@ load(membershipId: string, email: string): ResultAsync<LoadedDecisionState, Gate
     createStreamKey(ANCHOR_EMAIL, email),
   ];
   return this.eventStore.load(streamKeys).map(({ events, versions }) => ({
-    state: evolveOpenMembership(membershipId, events),
+    state: evolve(membershipId, events),
     versions,
   }));
 }
@@ -666,7 +666,7 @@ private attempt(
   return this.repository
     .load(command.payload.membershipId, command.payload.email)
     .andThen(({ state, versions }) => {
-      const decision = decideOpenMembership(state, command);
+      const decision = decide(state, command);
       return decision.accepted
         ? this.repository.append(decision.events, versions).map(() => decision)
         : okAsync(decision);

@@ -2,7 +2,7 @@ import { commandConcern } from "@examples/shared/utils/commandConcern.ts";
 import { createOpenMembershipCommand, openMembershipCommandPayload } from "./command.ts";
 import { randomUUID } from "node:crypto";
 import { v7 as uuidv7 } from "uuid";
-import { decideOpenMembership } from "./decide.ts";
+import { decide } from "./decide.ts";
 import type { DecisionState } from "./decisionState.ts";
 import { createStreamKey } from "@examples/shared/utils/createStreamKey.ts";
 import { ANCHOR_EMAIL, ANCHOR_MEMBERSHIP } from "@examples/modules/membership/core/anchors.ts";
@@ -29,12 +29,12 @@ const makeCommand = () =>
     makeMetadata(),
   );
 
-describe("decideOpenMembership", () => {
+describe("decide", () => {
   describe("given the membership is in initial state", () => {
     it("should accept the decision", () => {
       const state = makeInitialState();
       const command = makeCommand();
-      const decision = decideOpenMembership(state, command);
+      const decision = decide(state, command);
 
       expect(decision.accepted).toBe(true);
     });
@@ -42,7 +42,7 @@ describe("decideOpenMembership", () => {
     it("should emit a MembershipOpened event", () => {
       const state = makeInitialState();
       const command = makeCommand();
-      const decision = decideOpenMembership(state, command);
+      const decision = decide(state, command);
 
       expect(decision.accepted).toBe(true);
       if (!decision.accepted) return;
@@ -71,7 +71,7 @@ describe("decideOpenMembership", () => {
       it("should reject with MEMBERSHIP_ALREADY_EXISTS", () => {
         const state = { status, id: membershipId } as DecisionState;
         const command = makeCommand();
-        const decision = decideOpenMembership(state, command);
+        const decision = decide(state, command);
 
         expect(decision.accepted).toBe(false);
         if (decision.accepted) return;

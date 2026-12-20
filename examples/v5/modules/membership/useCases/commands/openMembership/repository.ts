@@ -15,7 +15,7 @@ import type { LoadedDecisionState } from "./decisionState.ts";
 import { createStreamKey } from "@examples/shared/utils/createStreamKey.ts";
 import { commandConcern } from "@examples/shared/utils/commandConcern.ts";
 import { ANCHOR_EMAIL, ANCHOR_MEMBERSHIP } from "@examples/modules/membership/core/anchors.ts";
-import { evolveOpenMembership } from "./evolve.ts";
+import { evolve } from "./evolve.ts";
 
 export class OpenMembershipRepository implements LoadDecisionState<
   LoadedDecisionState,
@@ -35,7 +35,7 @@ export class OpenMembershipRepository implements LoadDecisionState<
       createStreamKey(ANCHOR_EMAIL, email),
     ];
     return this.eventStore.load(streamKeys).map(({ events, versions }) => ({
-      state: evolveOpenMembership(membershipId, events),
+      state: evolve(membershipId, events),
       versions,
     }));
   }

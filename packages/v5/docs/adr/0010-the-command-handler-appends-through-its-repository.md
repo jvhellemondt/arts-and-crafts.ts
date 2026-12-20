@@ -43,7 +43,7 @@ private attempt(
   return this.repository
     .load(command.payload.membershipId, command.payload.email)
     .andThen(({ state, versions }) => {
-      const decision = decideOpenMembership(state, command);
+      const decision = decide(state, command);
       return decision.accepted
         ? this.repository.append(decision.events, versions).map(() => decision)
         : okAsync(decision);
