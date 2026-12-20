@@ -134,15 +134,15 @@ Each diagram uses the notation that draws it best. As a starting point:
 | Diagram | Notation | Why |
 | ------- | -------- | --- |
 | Sequence | Mermaid | renders inline on GitHub and reads well |
-| Event model, process | Mermaid flowchart | lanes and colours, inline |
+| Event model, process | Mermaid block diagram | a grid keeps each lane on its row, inline |
 | C4 context, containers, components | PlantUML with C4-PlantUML | real C4 shapes and layout |
 | Deployment | PlantUML with AWS Icons for PlantUML | AWS resources as AWS draws them |
 
 Mermaid is written in the page. A PlantUML diagram is a `.puml` file next to its
 page, with the rendered `.svg` committed beside it and embedded by relative
 path, because GitHub does not render PlantUML. It includes only from
-PlantUML's standard library (`<C4/…>`, `<awslib/…>`), so it renders without a
-network.
+PlantUML's standard library (`<C4/…>`, and `<awslib20/…>` for the current AWS
+icons), so it renders without a network.
 
 An event model reads left to right as a timeline:
 

@@ -1,0 +1,49 @@
+@startuml deployment
+!include <awslib20/AWSCommon>
+!include <awslib20/AWSSimplified>
+!include <awslib20/Groups/AWSCloud>
+!include <awslib20/General/Users>
+!include <awslib20/NetworkingContentDelivery/APIGateway>
+!include <awslib20/Compute/Lambda>
+!include <awslib20/ApplicationIntegration/EventBridgeScheduler>
+!include <awslib20/Database/DynamoDB>
+
+left to right direction
+
+title Membership: deployment (target, not provisioned yet)
+
+Users(people, "Members and staff", "")
+rectangle "Notifications" as notifications
+
+AWSCloudGroup(cloud) {
+  APIGateway(api, "HTTP API", "")
+  Lambda(openMembership, "openMembership", "")
+  Lambda(listMemberships, "listMemberships", "")
+  Lambda(reportEmailBounce, "reportEmailBounce", "")
+  EventBridgeScheduler(schedule, "Schedule, every minute", "")
+  Lambda(sendVerificationEmail, "sendVerificationEmail", "")
+  Lambda(projector, "listMembershipsProjector", "")
+  DynamoDB(eventStore, "event_store, event_tags", "")
+  DynamoDB(outbox, "outbox", "")
+  DynamoDB(projections, "projections", "")
+  DynamoDB(checkpoints, "checkpoints", "")
+}
+
+people --> api
+notifications --> api : delivery report
+api --> openMembership : POST /membership/open
+api --> listMemberships : GET /memberships
+api --> reportEmailBounce : POST /webhooks/email
+openMembership --> eventStore
+openMembership --> outbox
+listMemberships --> projections
+reportEmailBounce --> outbox
+schedule --> sendVerificationEmail
+schedule --> projector
+sendVerificationEmail --> eventStore
+sendVerificationEmail --> checkpoints
+sendVerificationEmail --> outbox
+sendVerificationEmail --> notifications : delivery request
+projector --> eventStore
+projector --> projections
+@enduml

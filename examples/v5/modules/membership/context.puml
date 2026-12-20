@@ -1,0 +1,34 @@
+@startuml context
+!include <C4/C4_Context>
+
+AddElementTag("planned", $bgColor = "#999999", $borderStyle = DashedLine(), $legendText = "context not built yet")
+AddRelTag("planned", $lineStyle = DashedLine(), $legendText = "flow not built yet")
+
+title Membership: system context
+
+Person(member, "Member", "A prospective or an active member")
+Person(staff, "Staff", "Looks up memberships")
+
+System(membership, "Membership", "The record of each member's identity and lifecycle")
+
+System_Ext(notifications, "Notifications", "Delivers email and reports what happened to it")
+System_Ext(registry, "Public Registry", "Public profiles of active members", $tags = "planned")
+System_Ext(payments, "Payments", "Membership fees and subscriptions", $tags = "planned")
+System_Ext(accreditation, "Accreditation", "Assessments and certifications", $tags = "planned")
+System_Ext(cpd, "CPD", "Continuing professional development records", $tags = "planned")
+System_Ext(conduct, "Conduct", "Complaints and sanctions", $tags = "planned")
+
+Rel(member, membership, "Opens a membership", "HTTPS, POST /membership/open")
+Rel(staff, membership, "Lists memberships", "HTTPS, GET /memberships")
+Rel(membership, notifications, "Delivery request", "upstream")
+Rel(notifications, member, "Verification email", "email")
+Rel(notifications, membership, "Delivery report", "HTTPS webhook, POST /webhooks/email")
+Rel(membership, registry, "MembershipActivated, EmailChanged, AddressChanged, MembershipClosed", "upstream, published language", $tags = "planned")
+Rel(membership, accreditation, "MembershipActivated, MembershipClosed", "upstream, published language", $tags = "planned")
+Rel(membership, cpd, "MembershipActivated, MembershipClosed", "upstream, published language", $tags = "planned")
+Rel(membership, payments, "MembershipActivated, MembershipClosed", "partnership", $tags = "planned")
+Rel(payments, membership, "PaymentReceived, PaymentFailed", "partnership, anti-corruption layer in Membership", $tags = "planned")
+Rel(conduct, membership, "SanctionIssued", "anti-corruption layer in Membership", $tags = "planned")
+
+SHOW_LEGEND()
+@enduml
