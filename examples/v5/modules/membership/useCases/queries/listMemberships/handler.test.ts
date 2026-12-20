@@ -3,13 +3,10 @@ import type { GatewayFailure } from "@arts-and-crafts/v5/adapters/outbound/shape
 import { type ResultAsync, errAsync, okAsync } from "neverthrow";
 import { randomUUID } from "node:crypto";
 import { Handler } from "./handler.ts";
-import type { ListMembershipsProjection, MembershipSummary } from "./projection.ts";
+import type { Projection, MembershipSummary } from "./projection.ts";
 import { listMembershipsQuery } from "./query.ts";
 
-type Loader = LoadProjection<
-  ListMembershipsProjection,
-  ResultAsync<ListMembershipsProjection, GatewayFailure>
->;
+type Loader = LoadProjection<Projection, ResultAsync<Projection, GatewayFailure>>;
 
 const makeQuery = (status?: "open" | "initial" | "active" | "closed") =>
   listMembershipsQuery.parse({ status });
@@ -21,7 +18,7 @@ const makeSummary = (overrides: Partial<MembershipSummary> = {}): MembershipSumm
   status: "open",
 });
 
-const makeLoader = (state: ListMembershipsProjection): Loader => ({
+const makeLoader = (state: Projection): Loader => ({
   load: () => okAsync(state),
 });
 

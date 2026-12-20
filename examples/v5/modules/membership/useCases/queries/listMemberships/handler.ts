@@ -2,7 +2,7 @@ import type { LoadProjection } from "@arts-and-crafts/v5/adapters/outbound/capab
 import type { GatewayFailure } from "@arts-and-crafts/v5/adapters/outbound/shapes";
 import type { HandleQuery } from "@arts-and-crafts/v5/useCases/query/capabilities";
 import type { ResultAsync } from "neverthrow";
-import type { ListMembershipsProjection, MembershipSummary } from "./projection.ts";
+import type { Projection, MembershipSummary } from "./projection.ts";
 import type { ListMembershipsQuery } from "./query.ts";
 
 export class Handler implements HandleQuery<
@@ -10,10 +10,7 @@ export class Handler implements HandleQuery<
   ResultAsync<MembershipSummary[], GatewayFailure[]>
 > {
   constructor(
-    private readonly store: LoadProjection<
-      ListMembershipsProjection,
-      ResultAsync<ListMembershipsProjection, GatewayFailure>
-    >,
+    private readonly store: LoadProjection<Projection, ResultAsync<Projection, GatewayFailure>>,
   ) {}
 
   handle(query: ListMembershipsQuery): ResultAsync<MembershipSummary[], GatewayFailure[]> {

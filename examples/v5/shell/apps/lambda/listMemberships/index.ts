@@ -5,9 +5,9 @@ import { InMemoryProjectionStore } from "@examples/shared/adapters/outbound/Proj
 import type { MembershipEventV1 } from "@examples/modules/membership/core/events/index.ts";
 import {
   emptyProjection,
-  type ListMembershipsProjection,
+  type Projection as ListMembershipsProjection,
 } from "@examples/modules/membership/useCases/queries/listMemberships/projection.ts";
-import { ListMembershipsProjector } from "@examples/modules/membership/useCases/queries/listMemberships/projector.ts";
+import { Projector as ListMembershipsProjector } from "@examples/modules/membership/useCases/queries/listMemberships/projector.ts";
 import { createListMembershipsLambdaHandler } from "@examples/modules/membership/useCases/queries/listMemberships/adapters/inbound/lambda.ts";
 
 // Module-scope so a warm container reuses it across invocations, same as

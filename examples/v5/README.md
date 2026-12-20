@@ -141,7 +141,7 @@ exercises the full write path:
   events.
 - **Projection** — `listMemberships` (`useCases/queries/listMemberships/`)
   shows the read side: a `Projector` folds `MembershipEventV1`s into a
-  `ListMembershipsProjection` stored in an in-memory `ProjectionStore`.
+  `Projection` stored in an in-memory `ProjectionStore`.
 
 `shell/main.ts` wires all of the above together and exposes it two ways —
 `shell/apps/hono/index.ts` for HTTP, and `shell/apps/lambda/*/index.ts` for

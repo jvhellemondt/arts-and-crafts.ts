@@ -7,14 +7,11 @@ export interface MembershipSummary {
   status: "open";
 }
 
-export type ListMembershipsProjection = Record<string, MembershipSummary>;
+export type Projection = Record<string, MembershipSummary>;
 
-export const emptyProjection: ListMembershipsProjection = {};
+export const emptyProjection: Projection = {};
 
-export function apply(
-  state: ListMembershipsProjection,
-  event: MembershipEventV1,
-): ListMembershipsProjection {
+export function apply(state: Projection, event: MembershipEventV1): Projection {
   switch (event.type) {
     case "MembershipOpened.v1":
       return {

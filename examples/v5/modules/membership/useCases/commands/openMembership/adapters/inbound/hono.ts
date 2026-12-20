@@ -24,7 +24,7 @@ import { Repository } from "../../repository.ts";
 import { toOpenMembershipCommand } from "../../command.ts";
 import { schema } from "./schema.ts";
 import { loadRecordedCommand } from "@examples/shared/adapters/inbound/loadRecordedCommand.ts";
-import type { OpenMembershipDecision } from "../../decision.ts";
+import type { Decision } from "../../decision.ts";
 
 export function createOpenMembershipHonoHandler(
   eventStore: LoadDomainEvents<
@@ -54,7 +54,7 @@ export function createOpenMembershipHonoHandler(
             recorded(commandId)
               .andThen(([recordedEvent, ...recordedEvents]) =>
                 recordedEvent
-                  ? okAsync<OpenMembershipDecision>({
+                  ? okAsync<Decision>({
                       accepted: true,
                       events: [recordedEvent, ...recordedEvents],
                     })

@@ -11,8 +11,8 @@ import { InMemoryEventStore } from "@examples/shared/adapters/outbound/EventStor
 import { InMemoryProjectionStore } from "@examples/shared/adapters/outbound/ProjectionStore.InMemory.ts";
 import { type ResultAsync, errAsync, okAsync } from "neverthrow";
 import { randomUUID } from "node:crypto";
-import type { ListMembershipsProjection } from "./projection.ts";
-import { ListMembershipsProjector } from "./projector.ts";
+import type { Projection } from "./projection.ts";
+import { Projector } from "./projector.ts";
 import { createStreamKey } from "@examples/shared/utils/createStreamKey.ts";
 import { ANCHOR_MEMBERSHIP } from "@examples/modules/membership/core/anchors.ts";
 
@@ -23,11 +23,8 @@ const stubFailure: GatewayFailure = {
   reason: "stub failure",
 };
 
-type StubStore = LoadProjection<
-  ListMembershipsProjection,
-  ResultAsync<ListMembershipsProjection, GatewayFailure>
-> &
-  SaveProjection<ListMembershipsProjection, ResultAsync<void, GatewayFailure>> &
+type StubStore = LoadProjection<Projection, ResultAsync<Projection, GatewayFailure>> &
+  SaveProjection<Projection, ResultAsync<void, GatewayFailure>> &
   LoadCheckpoint<ResultAsync<number, GatewayFailure>> &
   AdvanceCheckpoint<ResultAsync<void, GatewayFailure>>;
 
@@ -54,12 +51,12 @@ const makeEvent = (overrides: Partial<{ aggregateId: string }> = {}): Membership
   };
 };
 
-describe("ListMembershipsProjector", () => {
+describe("Projector", () => {
   describe("tick", () => {
     it("applies appended events to the projection", async () => {
-      const projectionStore = new InMemoryProjectionStore<ListMembershipsProjection>({});
+      const projectionStore = new InMemoryProjectionStore<Projection>({});
       const eventStore = new InMemoryEventStore<MembershipEventV1>();
-      const projector = new ListMembershipsProjector(projectionStore, eventStore);
+      const projector = new Projector(projectionStore, eventStore);
 
       await eventStore.append([makeEvent({ aggregateId: "id-1" })]);
       await projector.tick();
@@ -70,9 +67,9 @@ describe("ListMembershipsProjector", () => {
     });
 
     it("advances the checkpoint to the last applied globalPosition", async () => {
-      const projectionStore = new InMemoryProjectionStore<ListMembershipsProjection>({});
+      const projectionStore = new InMemoryProjectionStore<Projection>({});
       const eventStore = new InMemoryEventStore<MembershipEventV1>();
-      const projector = new ListMembershipsProjector(projectionStore, eventStore);
+      const projector = new Projector(projectionStore, eventStore);
 
       await eventStore.append([
         makeEvent({ aggregateId: "id-1" }),
@@ -85,9 +82,9 @@ describe("ListMembershipsProjector", () => {
     });
 
     it("resumes from the saved checkpoint on the next tick", async () => {
-      const projectionStore = new InMemoryProjectionStore<ListMembershipsProjection>({});
+      const projectionStore = new InMemoryProjectionStore<Projection>({});
       const eventStore = new InMemoryEventStore<MembershipEventV1>();
-      const projector = new ListMembershipsProjector(projectionStore, eventStore);
+      const projector = new Projector(projectionStore, eventStore);
 
       await eventStore.append([
         makeEvent({ aggregateId: "id-1" }),
@@ -107,9 +104,9 @@ describe("ListMembershipsProjector", () => {
     });
 
     it("does nothing when no new events are available", async () => {
-      const projectionStore = new InMemoryProjectionStore<ListMembershipsProjection>({});
+      const projectionStore = new InMemoryProjectionStore<Projection>({});
       const eventStore = new InMemoryEventStore<MembershipEventV1>();
-      const projector = new ListMembershipsProjector(projectionStore, eventStore);
+      const projector = new Projector(projectionStore, eventStore);
 
       await projector.tick();
 
@@ -118,9 +115,9 @@ describe("ListMembershipsProjector", () => {
     });
 
     it("does not advance the checkpoint when the projection store is offline", async () => {
-      const projectionStore = new InMemoryProjectionStore<ListMembershipsProjection>({});
+      const projectionStore = new InMemoryProjectionStore<Projection>({});
       const eventStore = new InMemoryEventStore<MembershipEventV1>();
-      const projector = new ListMembershipsProjector(projectionStore, eventStore);
+      const projector = new Projector(projectionStore, eventStore);
 
       await eventStore.append([makeEvent({ aggregateId: "id-1" })]);
       projectionStore.simulate("offline");
@@ -132,9 +129,9 @@ describe("ListMembershipsProjector", () => {
     });
 
     it("returns early when the event store is offline", async () => {
-      const projectionStore = new InMemoryProjectionStore<ListMembershipsProjection>({});
+      const projectionStore = new InMemoryProjectionStore<Projection>({});
       const eventStore = new InMemoryEventStore<MembershipEventV1>();
-      const projector = new ListMembershipsProjector(projectionStore, eventStore);
+      const projector = new Projector(projectionStore, eventStore);
 
       await eventStore.append([makeEvent({ aggregateId: "id-1" })]);
       eventStore.simulate("offline");
@@ -155,7 +152,7 @@ describe("ListMembershipsProjector", () => {
           return okAsync(undefined);
         },
       });
-      const projector = new ListMembershipsProjector(store, eventStore);
+      const projector = new Projector(store, eventStore);
 
       await eventStore.append([makeEvent({ aggregateId: "id-1" })]);
       await projector.tick();
@@ -173,7 +170,7 @@ describe("ListMembershipsProjector", () => {
           return okAsync(undefined);
         },
       });
-      const projector = new ListMembershipsProjector(store, eventStore);
+      const projector = new Projector(store, eventStore);
 
       await eventStore.append([makeEvent({ aggregateId: "id-1" })]);
       await projector.tick();
@@ -183,7 +180,7 @@ describe("ListMembershipsProjector", () => {
 
     it("bails mid-batch when checkpoint advance fails", async () => {
       const eventStore = new InMemoryEventStore<MembershipEventV1>();
-      const saved: ListMembershipsProjection[] = [];
+      const saved: Projection[] = [];
       const store = stubStore({
         save: (state) => {
           saved.push(state);
@@ -191,7 +188,7 @@ describe("ListMembershipsProjector", () => {
         },
         advanceCheckpoint: () => errAsync(stubFailure),
       });
-      const projector = new ListMembershipsProjector(store, eventStore);
+      const projector = new Projector(store, eventStore);
 
       await eventStore.append([
         makeEvent({ aggregateId: "id-1" }),
@@ -203,9 +200,9 @@ describe("ListMembershipsProjector", () => {
     });
 
     it("honours batchSize and only applies the configured slice per tick", async () => {
-      const projectionStore = new InMemoryProjectionStore<ListMembershipsProjection>({});
+      const projectionStore = new InMemoryProjectionStore<Projection>({});
       const eventStore = new InMemoryEventStore<MembershipEventV1>();
-      const projector = new ListMembershipsProjector(projectionStore, eventStore, 2);
+      const projector = new Projector(projectionStore, eventStore, 2);
 
       await eventStore.append([
         makeEvent({ aggregateId: "id-1" }),

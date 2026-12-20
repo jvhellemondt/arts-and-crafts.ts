@@ -39,7 +39,7 @@ either way.**
 ```ts
 private attempt(
   command: OpenMembershipCommand,
-): ResultAsync<OpenMembershipDecision, AppendFailure> {
+): ResultAsync<Decision, AppendFailure> {
   return this.repository
     .load(command.payload.membershipId, command.payload.email)
     .andThen(({ state, versions }) => {

@@ -5,16 +5,16 @@ import { commandConcern } from "@examples/shared/utils/commandConcern.ts";
 import type { OpenMembershipCommand } from "./command.ts";
 import { decide } from "./decide.ts";
 import type { Repository } from "./repository.ts";
-import type { OpenMembershipDecision } from "./decision.ts";
+import type { Decision } from "./decision.ts";
 import { type ResultAsync, errAsync, okAsync } from "neverthrow";
 
 export class Handler implements HandleCommand<
   OpenMembershipCommand,
-  ResultAsync<OpenMembershipDecision, GatewayFailure>
+  ResultAsync<Decision, GatewayFailure>
 > {
   constructor(private readonly repository: Repository) {}
 
-  handle(command: OpenMembershipCommand): ResultAsync<OpenMembershipDecision, GatewayFailure> {
+  handle(command: OpenMembershipCommand): ResultAsync<Decision, GatewayFailure> {
     return this.attempt(command)
       .orElse((failure) =>
         isConflictOverTheDecision(failure, command) ? this.attempt(command) : errAsync(failure),
@@ -22,9 +22,7 @@ export class Handler implements HandleCommand<
       .mapErr((failure): GatewayFailure => ({ ...failure, code: "GATEWAY_FAILURE" }));
   }
 
-  private attempt(
-    command: OpenMembershipCommand,
-  ): ResultAsync<OpenMembershipDecision, AppendFailure> {
+  private attempt(command: OpenMembershipCommand): ResultAsync<Decision, AppendFailure> {
     return this.repository
       .load(command.payload.membershipId, command.payload.email)
       .andThen(({ state, versions }) => {

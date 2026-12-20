@@ -8,17 +8,14 @@ import type {
 import type { GatewayFailure, StoredEvent } from "@arts-and-crafts/v5/adapters/outbound/shapes";
 import type { MembershipEventV1 } from "@examples/modules/membership/core/events/index.ts";
 import { ResultAsync, okAsync } from "neverthrow";
-import { apply, type ListMembershipsProjection } from "./projection.ts";
+import { apply, type Projection } from "./projection.ts";
 
-type ProjectionStore = LoadProjection<
-  ListMembershipsProjection,
-  ResultAsync<ListMembershipsProjection, GatewayFailure>
-> &
-  SaveProjection<ListMembershipsProjection, ResultAsync<void, GatewayFailure>> &
+type ProjectionStore = LoadProjection<Projection, ResultAsync<Projection, GatewayFailure>> &
+  SaveProjection<Projection, ResultAsync<void, GatewayFailure>> &
   LoadCheckpoint<ResultAsync<number, GatewayFailure>> &
   AdvanceCheckpoint<ResultAsync<void, GatewayFailure>>;
 
-export class ListMembershipsProjector {
+export class Projector {
   constructor(
     private readonly store: ProjectionStore,
     private readonly events: LoadEventsFrom<

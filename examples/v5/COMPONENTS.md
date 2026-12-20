@@ -189,7 +189,7 @@ const result = await eventStore.load([...]);
 eventStore.restore();
 ```
 
-**Architecture fit.** Outbound infrastructure layer. Consumed by openMembership's `Repository` (loads decision state and appends accepted events) and `ListMembershipsProjector` (read side). The `sendVerificationEmail` policy reads it through `loadFrom`.
+**Architecture fit.** Outbound infrastructure layer. Consumed by openMembership's `Repository` (loads decision state and appends accepted events) and listMemberships' `Projector` (read side). The `sendVerificationEmail` policy reads it through `loadFrom`.
 
 ---
 
@@ -285,7 +285,7 @@ for (const stored of events) {
 }
 ```
 
-**Architecture fit.** Outbound adapter layer. Used by `ListMembershipsProjector`. The same instance is also injected into listMemberships' `Handler` for querying, so both the write-path (projector) and read-path (handler) share the same in-memory state.
+**Architecture fit.** Outbound adapter layer. Used by listMemberships' `Projector`. The same instance is also injected into listMemberships' `Handler` for querying, so both the write-path (projector) and read-path (handler) share the same in-memory state.
 
 ---
 
@@ -537,7 +537,7 @@ case "MembershipOpened.v1":
 
 **Type:** Decider function
 
-**What it is.** `decide(state, command)` applies business rules and returns an `OpenMembershipDecision`.
+**What it is.** `decide(state, command)` applies business rules and returns a `Decision`.
 
 **Logic:**
 1. Check `MembershipDoesNotAlreadyExist` specification against `state`.
@@ -566,8 +566,12 @@ This enforces that the same email address cannot be registered twice — the `Em
 **What it is.** A named alias for the polymorphic `Decision` type from the v5 library, parameterised with the concrete event and rejection types for this use case:
 
 ```ts
-export type OpenMembershipDecision = Decision<MembershipOpenedV1, MembershipAlreadyExists>;
+import type { Decision as DecisionOf } from "@arts-and-crafts/v5/useCases/command/shapes";
+
+export type Decision = DecisionOf<MembershipOpenedV1, MembershipAlreadyExists>;
 ```
+
+The library's type is imported as `DecisionOf`, so the use case's own type can be called `Decision`.
 
 **Why to use it.** Naming the decision type makes function signatures and test assertions readable and refactoring safe.
 
@@ -645,14 +649,14 @@ The versions map guards each concern the decision read at its loaded version, so
 
 **Type:** Command handler
 
-**What it is.** `Handler` implements `HandleCommand<OpenMembershipCommand, ResultAsync<OpenMembershipDecision, GatewayFailure>>`. It orchestrates the full command processing flow as one neverthrow chain, with the repository as its only dependency:
+**What it is.** `Handler` implements `HandleCommand<OpenMembershipCommand, ResultAsync<Decision, GatewayFailure>>`. It orchestrates the full command processing flow as one neverthrow chain, with the repository as its only dependency:
 
 ```
 load state → decide → append the events if accepted → once more on a conflict over a read concern → return decision
 ```
 
 ```ts
-handle(command: OpenMembershipCommand): ResultAsync<OpenMembershipDecision, GatewayFailure> {
+handle(command: OpenMembershipCommand): ResultAsync<Decision, GatewayFailure> {
   return this.attempt(command)
     .orElse((failure) =>
       isConflictOverTheDecision(failure, command) ? this.attempt(command) : errAsync(failure),
@@ -662,7 +666,7 @@ handle(command: OpenMembershipCommand): ResultAsync<OpenMembershipDecision, Gate
 
 private attempt(
   command: OpenMembershipCommand,
-): ResultAsync<OpenMembershipDecision, AppendFailure> {
+): ResultAsync<Decision, AppendFailure> {
   return this.repository
     .load(command.payload.membershipId, command.payload.email)
     .andThen(({ state, versions }) => {
@@ -847,13 +851,13 @@ On a failure it stages the failure (with the event's metadata, and the event's i
 
 ```ts
 export interface MembershipSummary { id: string; name: string; email: string; status: "open" }
-export type ListMembershipsProjection = Record<string, MembershipSummary>;
-export const emptyProjection: ListMembershipsProjection = {};
+export type Projection = Record<string, MembershipSummary>;
+export const emptyProjection: Projection = {};
 
 export function apply(
-  state: ListMembershipsProjection,
+  state: Projection,
   event: MembershipEventV1,
-): ListMembershipsProjection {
+): Projection {
   switch (event.type) {
     case "MembershipOpened.v1":
       return { ...state, [event.payload.membershipId]: { ... } };
@@ -871,7 +875,7 @@ export function apply(
 
 **Type:** Read model projector
 
-**What it is.** `ListMembershipsProjector` advances the `ListMembershipsProjection` by processing new events from the event store in batches. It runs on a timer (`tick()` called from `main.ts`).
+**What it is.** `Projector` advances the `Projection` by processing new events from the event store in batches. It runs on a timer (`tick()` called from `main.ts`).
 
 **Flow per tick:**
 1. Load the current checkpoint from the store.
