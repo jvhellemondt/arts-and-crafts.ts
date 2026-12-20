@@ -23,7 +23,7 @@ and implementations move.
 
 - **Adapters** (`InMemoryEventStore`, `InMemoryOutbox`, `InMemoryProjectionStore`)
   return `ResultAsync` from every method, using `okAsync`/`errAsync`.
-- **Repository / handlers / projector / relay** compose `.map`/`.andThen`
+- **Repository / handlers / projector** compose `.map`/`.andThen`
   directly; the `isFailure` lifting disappears.
 - **The command handler keeps the domain `Decision` in the Ok channel** — its
   type is `ResultAsync<Decision, GatewayFailure[]>`. An accepted *or* rejected

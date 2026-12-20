@@ -226,7 +226,7 @@ const sendVerificationEmail = createSendVerificationEmailSubscription(
 - `StageOutcomes` (as `Outbox`, see below) — accept outcomes from inbound adapters and policy handlers.
 - `SimulateFaults` — `"offline"` mode returns a `GatewayFailure` from `stage`.
 
-The outbox is write-only for now: nothing reads or relays it yet.
+The outbox is write-only for now: nothing reads it yet.
 
 **Why to use it.** A bad outcome never goes into the event store, but it is still worth recording: who sent what that was rejected, which side effect failed, which input did not parse. Staging is best effort: each adapter drops a failure to stage and still returns the original outcome.
 
@@ -319,7 +319,7 @@ findConcern(event.concerns, "EmailRegistration")
 // returns "EmailRegistration#user@example.com" or undefined
 ```
 
-**Why to use it.** When processing events in a projector or relay, you often need to extract the id embedded in a specific stream key without knowing its position in the array. `findConcern` provides a type-safe, prefix-matched lookup.
+**Why to use it.** When processing events in a projector or policy, you often need to extract the id embedded in a specific stream key without knowing its position in the array. `findConcern` provides a type-safe, prefix-matched lookup.
 
 **Architecture fit.** Utility layer. Used wherever event concerns must be inspected to extract domain identifiers from a `DomainEvent`.
 
