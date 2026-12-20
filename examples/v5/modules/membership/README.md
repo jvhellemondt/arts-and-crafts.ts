@@ -35,12 +35,17 @@ pnpm run test modules/membership
 
 ## Diagrams
 
-The C4 and AWS diagrams are PlantUML: a `.puml` source with its rendered `.svg`
-committed beside it in the docs. After changing a source, render it again from
-its folder:
+Each diagram is a source with its rendered `.svg` committed beside it in the
+docs, so it looks the same on github.com, in the GitHub app and in any Markdown
+viewer. The C4 and AWS diagrams are PlantUML (`.puml`). The event models and
+sequences are Mermaid (`.mmd`), rendered with the example's Mermaid config.
+After changing a source, render it again from `examples/v5`:
 
 ```bash
-plantuml -tsvg <diagram>.puml
+plantuml -tsvg docs/modules/membership/<diagram>.puml
+npx -p @mermaid-js/mermaid-cli@12 mmdc -c docs/mermaid.json -b white \
+  -i docs/modules/membership/<diagram>.mmd -o docs/modules/membership/<diagram>.svg
 ```
 
-The event models and sequences are Mermaid, written in the pages.
+`<diagram>` is the source's path under `docs/modules/membership/`, such as
+`useCases/commands/openMembership/sequence`.
