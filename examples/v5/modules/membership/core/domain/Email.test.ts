@@ -12,6 +12,21 @@ describe("Email", () => {
     expect(result.success).toBe(true);
   });
 
+  it("lowercases the address", () => {
+    const result = email.safeParse("Ada@Example.COM");
+    expect(result.data).toBe("ada@example.com");
+  });
+
+  it("trims surrounding whitespace", () => {
+    const result = email.safeParse("  ada@example.com ");
+    expect(result.data).toBe("ada@example.com");
+  });
+
+  it("rejects whitespace only", () => {
+    const result = email.safeParse("   ");
+    expect(result.success).toBe(false);
+  });
+
   it("rejects an email without @", () => {
     const result = email.safeParse("notanemail");
     expect(result.success).toBe(false);

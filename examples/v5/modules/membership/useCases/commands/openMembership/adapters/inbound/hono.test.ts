@@ -75,6 +75,13 @@ describe("createOpenMembershipHonoHandler", () => {
     ]);
   });
 
+  it("returns 409 when the email differs only in case and whitespace", async () => {
+    await post(app, JSON.stringify(VALID_PAYLOAD));
+    const res = await post(app, JSON.stringify({ ...VALID_PAYLOAD, email: " Alice@Example.COM " }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "MEMBERSHIP_ALREADY_EXISTS" });
+  });
+
   it("still returns 409 when the outbox cannot stage the rejection", async () => {
     await post(app, JSON.stringify(VALID_PAYLOAD));
     outbox.simulate("offline");

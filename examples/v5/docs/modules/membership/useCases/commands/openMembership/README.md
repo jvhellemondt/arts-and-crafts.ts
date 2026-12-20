@@ -295,8 +295,9 @@ The append guards no other concern. Two requests for the same email that load be
 accepted. Guarding `EmailRegistration#<email>` at the version that was loaded
 would turn the second append into a concurrency conflict.
 
-Emails are compared as given: `Ada@example.com` and `ada@example.com` are two
-claims.
+The email is trimmed and lowercased when the body is parsed, so
+`Ada@Example.com` and `ada@example.com`, with or without surrounding spaces,
+are one claim, and the event carries the lowercased address.
 
 ## Contracts
 
@@ -316,7 +317,7 @@ The body is JSON, parsed with
 | Field   | Type   | Rule                  |
 | ------- | ------ | --------------------- |
 | `name`  | string | Any string            |
-| `email` | string | A valid email address |
+| `email` | string | A valid email address, after trimming and lowercasing |
 
 ```json
 { "name": "Ada Lovelace", "email": "ada@example.com" }
