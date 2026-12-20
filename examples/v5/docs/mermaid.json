@@ -1,0 +1,18 @@
+{
+  "theme": "default",
+  "htmlLabels": false,
+  "fontFamily": "arial, helvetica, sans-serif",
+  "themeVariables": { "fontFamily": "arial, helvetica, sans-serif" },
+  "block": { "useMaxWidth": false, "padding": 14 },
+  "sequence": {
+    "useMaxWidth": false,
+    "actorMargin": 40,
+    "width": 240,
+    "messageFontSize": 15,
+    "actorFontSize": 14,
+    "noteFontSize": 14,
+    "messageFontFamily": "arial, helvetica, sans-serif",
+    "actorFontFamily": "arial, helvetica, sans-serif",
+    "noteFontFamily": "arial, helvetica, sans-serif"
+  }
+}

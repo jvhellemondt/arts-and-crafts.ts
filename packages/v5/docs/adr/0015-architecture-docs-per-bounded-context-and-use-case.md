@@ -141,27 +141,31 @@ Each diagram uses the notation that draws it best. As a starting point:
 
 | Diagram | Notation | Why |
 | ------- | -------- | --- |
-| Sequence | Mermaid | renders inline on GitHub and reads well |
-| Event model, process | Mermaid flowchart | renders inline on GitHub, one column per slice |
+| Sequence | Mermaid | reads well as text |
+| Event model, process | Mermaid block diagram | a grid keeps each lane on its row |
 | C4 context, containers, components | PlantUML with C4-PlantUML | real C4 shapes and layout |
 | Deployment | PlantUML with AWS Icons for PlantUML | AWS resources as AWS draws them |
 
-Mermaid is written in the page. A PlantUML diagram is a `.puml` file next to its
-page, with the rendered `.svg` committed beside it and embedded by relative
-path, because GitHub does not render PlantUML. It includes only from
-PlantUML's standard library (`<C4/…>`, and `<awslib20/…>` for the current AWS
-icons), so it renders without a network.
+Every diagram is a source file next to its page, a `.mmd` for Mermaid or a
+`.puml` for PlantUML, with its rendered `.svg` committed beside it and embedded
+by relative path. GitHub draws Mermaid in a browser but the GitHub app shows it
+as code, and GitHub does not render PlantUML at all, so the page shows the
+render and every reader sees the same diagram.
 
-An event model reads left to right as a timeline, one column per slice, in the
-order the slices happen. Each slice is a subgraph drawn top to bottom:
+A PlantUML diagram includes only from PlantUML's standard library (`<C4/…>`,
+and `<awslib20/…>` for the current AWS icons), so it renders without a network.
+A Mermaid diagram is rendered with the Mermaid CLI and the example's
+`docs/mermaid.json`, which draws labels as SVG text, so the render shows as an
+image.
 
-- its trigger (a person, an external system or an automation) at the top;
-- its command or read model in the middle;
-- its events at the bottom.
+An event model reads left to right as a timeline, on three rows:
 
-Slices are linked by what passes between them, such as the event a policy
-reacts to. Mermaid lays the columns out itself, so the rows line up across
-slices only roughly.
+- triggers (people, external systems, automations) at the top;
+- commands and read models in the middle;
+- events at the bottom, each a column after the command that appended it.
+
+The slices follow each other in the order they happen. Lines run straight from
+block to block, so the blocks are placed where no line crosses a third.
 
 Commands are blue, events orange, read models green and automations grey.
 
@@ -189,8 +193,11 @@ Commands are blue, events orange, read models green and automations grey.
 - **The event model is the process view.** In an event-sourced context,
   commands, events, read models and automations on a timeline are the process,
   so there is no separate process diagram to keep in step.
-- **The notation fits the diagram.** Mermaid draws sequences and flows inline.
-  PlantUML has C4 shapes and AWS icons in its standard library.
+- **The notation fits the diagram.** A Mermaid sequence reads well as text,
+  and its block diagram keeps an event model's lanes on their rows. PlantUML
+  has C4 shapes and AWS icons in its standard library.
+- **A render looks the same everywhere.** A committed `.svg` shows as an image
+  on github.com, in the GitHub app and in any Markdown viewer.
 
 ## Consequences
 
@@ -209,13 +216,14 @@ Commands are blue, events orange, read models green and automations grey.
   copies can drift apart.
 - A process that several use cases were built for appears on each of their
   pages, so changing it means updating each of them.
-- PlantUML needs the PlantUML CLI to render, and a committed `.svg` goes stale
-  when its source changes without a re-render. Nothing checks that yet.
+- Every diagram needs a render: PlantUML with the PlantUML CLI, Mermaid with
+  the Mermaid CLI and the example's config. A committed `.svg` goes stale when
+  its source changes without a re-render. Nothing checks that yet.
 - A page lives apart from its code. Moving or renaming a use case means
   moving its page too, and a review of the code does not show the page unless
   it is changed with it.
-- Mermaid places a flowchart's nodes itself, so an event model's lanes are
-  only roughly aligned.
+- An event model is wide. On a narrow screen its image has to be zoomed to be
+  read.
 - No use case has a page until the guideline is applied to it.
 
 ## Alternatives Considered
@@ -251,28 +259,34 @@ the links break when the other side moves or changes.
 ### Alternative 6: One notation for every diagram
 
 **Rejected because:** Mermaid's C4 support is experimental and it has no AWS
-icons. PlantUML does not render inline on GitHub, so even a simple sequence
-diagram would need a rendered file.
+icons, and PlantUML has no grid to keep an event model's lanes on their rows.
 
-### Alternative 7: A Mermaid block diagram, or PlantUML, for event models
+### Alternative 7: A Mermaid flowchart for event models
 
-A grid keeps triggers, commands and events on exact rows.
+Each slice is a subgraph, and Mermaid lays the slices out as columns.
 
-**Rejected because:** GitHub does not render Mermaid's block diagram. PlantUML
-would draw exact lanes but needs a rendered file, where a flowchart renders
-inline.
+**Rejected because:** Mermaid places a flowchart's nodes itself, so the rows
+line up across slices only roughly.
 
-### Alternative 8: Structurizr DSL as the C4 model
+### Alternative 8: Mermaid written inline in the pages
+
+GitHub draws a `mermaid` code block in the page, with no file to render or keep
+in step.
+
+**Rejected because:** the GitHub app shows the block as code, so a reader there
+sees the source instead of the diagram.
+
+### Alternative 9: Structurizr DSL as the C4 model
 
 **Rejected because:** one model with many views is attractive, but it needs its
 own tooling to render, and its views live apart from the pages.
 
-### Alternative 9: A `docs/` folder in each module and each use case folder
+### Alternative 10: A `docs/` folder in each module and each use case folder
 
 **Rejected because:** the docs are spread through the code tree, so there is no
 one place to read them, and each module mixes docs folders in with its code.
 
-### Alternative 10: The pages as the module's and the use cases' `README.md`
+### Alternative 11: The pages as the module's and the use cases' `README.md`
 
 **Rejected because:** the pages' diagram sources and renders mix with the code
 files, and the module's README becomes its architecture page instead of the way
