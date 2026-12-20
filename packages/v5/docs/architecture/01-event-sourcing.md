@@ -9,3 +9,4 @@
 7. The append guards `Command#<commandId>` at version `0`, so two concurrent attempts of the same command are never both recorded.
 8. When an append fails because a concern the decision read moved on, the command handler loads and decides once more. When the command's own concern moved on, the command was recorded meanwhile, so it does not decide again.
 9. Only accepted decisions become events. Rejections, failures and invalid requests are staged in the outbox, a rejection once per command id ([ADR-0005](../adr/0005-policies-and-the-outcome-outbox.md)).
+10. An app can publish outcomes best effort on an event bus instead of an outbox, as long as nothing depends on them arriving. Once something does, the outcome needs durable delivery through an outbox with a relay ([ADR-0005](../adr/0005-policies-and-the-outcome-outbox.md)).

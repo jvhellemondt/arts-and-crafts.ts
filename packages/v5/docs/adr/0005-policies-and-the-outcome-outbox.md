@@ -114,6 +114,30 @@ so a retried command that is rejected again stages nothing new. A failure or an
 invalid request gets a new UUIDv7 id on every attempt, because every attempt
 is a separate occurrence.
 
+### An event bus can carry outcomes instead of an outbox
+
+The outbox is one adapter behind `StageOutcomes`, not the only one. An app can
+publish its outcomes on an event bus instead, best effort, through an adapter
+that implements the same port; the use cases do not change. This is valid
+while nothing depends on an outcome arriving, which is already the case:
+staging is best effort, and its failure is dropped. The outbox here is not a
+transactional outbox either, because staging an outcome happens alongside no
+other write.
+
+An outcome bus has to keep to the rules the outbox keeps:
+
+- an outcome is published as it is, with its `kind` and `metadata`, as its own
+  message type or on its own topic, so no consumer takes a rejection for a
+  domain or integration event;
+- a rejection carries `Rejection#<causationId>` as its deduplication id, so a
+  retried command that is rejected again is delivered once where the bus
+  supports it, and a consumer can drop the repeat where it does not.
+
+Once a consumer has to act on an outcome, for example telling a member their
+request was rejected, best effort is no longer enough. The outcome then needs
+durable delivery: an outbox with a relay that dispatches it, not a
+fire-and-forget publish.
+
 ## Rationale
 
 - **One kind of message records decisions.** The decider returns events or a
@@ -134,6 +158,8 @@ is a separate occurrence.
   idempotent, keyed by the triggering event's id.
 - A side effect that keeps failing holds its subscription at that event until
   it succeeds, and every attempt stages the failure again.
+- An outcome on a best-effort bus can be lost, and cannot be queried or
+  replayed later the way a stored one can. Nothing may depend on it arriving.
 - A retried command that is rejected again stages no second rejection. If its
   rejection changed between attempts, the first one staged is the one kept.
 - Every outbound call whose result matters needs correlation data the external
@@ -149,6 +175,14 @@ is a separate occurrence.
   is traceable only through its `correlationId`, for example to request logs.
 
 ## Alternatives Considered
+
+### Only an outbox for outcomes
+
+Every app stages its outcomes in an outbox, and nothing publishes them on a bus.
+
+**Not chosen because:** the outbox buys durability, and the outcomes do not
+need it while they are best effort. An app that already runs an event bus would
+need a store and a dispatcher only to end up publishing on that bus anyway.
 
 ### Intents returned by the decider
 
