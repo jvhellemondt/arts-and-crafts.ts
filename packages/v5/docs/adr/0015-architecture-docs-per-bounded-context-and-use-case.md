@@ -24,16 +24,22 @@ guideline is applied to it, one use case at a time.
 
 ## Decision
 
-### 1. Two kinds of page, inside the bounded context
+### 1. Two kinds of page, each in a `docs/` folder
 
 Each module under `examples/v5/modules/` (ADR-0001) is one bounded context, and
-its architecture docs live in its folder:
+its architecture docs live in `docs/` folders inside it:
 
-- **The bounded context page**, `modules/<context>/README.md`, is the context's
-  overview.
-- **A use case page**, `modules/<context>/useCases/<kind>/<useCase>/README.md`,
-  sits next to the use case's code. `<kind>` is `commands`, `queries` or
+- **The bounded context page**, `modules/<context>/docs/README.md`, is the
+  context's overview.
+- **A use case page**,
+  `modules/<context>/useCases/<kind>/<useCase>/docs/README.md`, sits in the use
+  case's folder, next to its code. `<kind>` is `commands`, `queries` or
   `policies`.
+
+A page's diagrams sit beside it in its `docs/` folder.
+
+The module's root keeps a `README.md` of its own: what the module is, how its
+folders are laid out, and where its docs are.
 
 The context page draws the context once, at C4 levels 1 and 2 plus its
 deployment. A use case page zooms in to levels 3 and 4.
@@ -160,9 +166,14 @@ Commands are blue, events orange, read models green and automations grey.
 - **Drawn once, not per use case.** The context, containers and deployment are
   the same for every use case of a context, so they live on the context page
   and do not drift between copies.
-- **Next to the code.** A use case page changes in the same review as the code
-  it describes, and moves with its context. A `README.md` renders when its
-  folder is opened on GitHub.
+- **Next to the code, apart from it.** A use case's `docs/` folder is in the
+  use case's folder, so its page changes in the same review as the code it
+  describes and moves with its context. The page and its diagrams stay out of
+  the code files. A `docs/README.md` renders when its folder is opened on
+  GitHub.
+- **The module's README is the way in.** It says what the module is and where
+  to look, so a reader who opens the module is not dropped into its
+  architecture.
 - **Self-contained.** A context can be understood without leaving it, and
   nothing on its pages breaks when something outside moves.
 - **The process is part of why a use case exists.** A use case built for a
@@ -235,11 +246,15 @@ diagram would need a rendered file.
 **Rejected because:** one model with many views is attractive, but it needs its
 own tooling to render, and its views live apart from the pages.
 
-### Alternative 8: A `docs/` folder per bounded context
+### Alternative 8: One `docs/` folder per bounded context, for all its pages
 
 **Rejected because:** it puts the use case pages away from the use case code.
-A `README.md` in each folder sits next to what it describes and renders when
-the folder is opened.
+
+### Alternative 9: The pages as the module's and the use cases' `README.md`
+
+**Rejected because:** the pages' diagram sources and renders mix with the code
+files, and the module's README becomes its architecture page instead of the way
+into the module.
 
 ## References
 

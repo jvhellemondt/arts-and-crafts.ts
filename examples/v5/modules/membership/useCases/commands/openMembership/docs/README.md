@@ -1,6 +1,6 @@
 # openMembership
 
-Part of the [Membership](../../../README.md) bounded context.
+Part of the [Membership](../../../../docs/README.md) bounded context.
 
 ## Overview
 
@@ -181,17 +181,17 @@ response.
 
 Source: [components.puml](components.puml).
 
-| Port                                                                                                                                                  | Implementation                                                                     | Runs on                                                             |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `HandleCommand<OpenMembershipCommand, ResultAsync<OpenMembershipDecision, GatewayFailure>>`                                                           | [`OpenMembershipHandler`](handler.ts)                                              | In the adapter's process                                            |
-| `LoadDecisionState<MembershipEventV1, ResultAsync<DecisionState, GatewayFailure>>`                                                                    | [`OpenMembershipRepository`](repository.ts), which also appends                    | In the adapter's process                                            |
-| `EvaluateCandidate<DecisionState>`                                                                                                                    | [`MembershipDoesNotAlreadyExist`](specifications/MembershipDoesNotAlreadyExist.ts) | In the adapter's process                                            |
-| `LoadDomainEvents`: `load(concerns)` returns the events tagged with any of them, and a version per concern                                            | `InMemoryEventStore`                                                               | Memory today; DynamoDB `event_store` and `event_tags` in the target |
-| `AppendToEventStore`: `append(events, versions)` writes the events and their tags, after checking each concern in `versions` is still at that version | `InMemoryEventStore`                                                               | Memory today; DynamoDB `event_store` and `event_tags` in the target |
-| `StageOutcomes` as the outbox: `stage(outcome)`                                                                                                       | `InMemoryOutbox`                                                                   | Memory today; DynamoDB `outbox` in the target                       |
+| Port                                                                                                                                                  | Implementation                                                                        | Runs on                                                             |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `HandleCommand<OpenMembershipCommand, ResultAsync<OpenMembershipDecision, GatewayFailure>>`                                                           | [`OpenMembershipHandler`](../handler.ts)                                              | In the adapter's process                                            |
+| `LoadDecisionState<MembershipEventV1, ResultAsync<DecisionState, GatewayFailure>>`                                                                    | [`OpenMembershipRepository`](../repository.ts), which also appends                    | In the adapter's process                                            |
+| `EvaluateCandidate<DecisionState>`                                                                                                                    | [`MembershipDoesNotAlreadyExist`](../specifications/MembershipDoesNotAlreadyExist.ts) | In the adapter's process                                            |
+| `LoadDomainEvents`: `load(concerns)` returns the events tagged with any of them, and a version per concern                                            | `InMemoryEventStore`                                                                  | Memory today; DynamoDB `event_store` and `event_tags` in the target |
+| `AppendToEventStore`: `append(events, versions)` writes the events and their tags, after checking each concern in `versions` is still at that version | `InMemoryEventStore`                                                                  | Memory today; DynamoDB `event_store` and `event_tags` in the target |
+| `StageOutcomes` as the outbox: `stage(outcome)`                                                                                                       | `InMemoryOutbox`                                                                      | Memory today; DynamoDB `outbox` in the target                       |
 
-The inbound adapters are [`hono.ts`](adapters/inbound/hono.ts) and
-[`lambda.ts`](adapters/inbound/lambda.ts). They differ only in how they read
+The inbound adapters are [`hono.ts`](../adapters/inbound/hono.ts) and
+[`lambda.ts`](../adapters/inbound/lambda.ts). They differ only in how they read
 the request and write the response. Both take the event store and the outbox,
 and build the repository and the handler themselves.
 
@@ -230,9 +230,9 @@ is `MALFORMED_JSON`; `{}` on Lambda is `PARSE_FAILED`.
 
 ## Rules and consistency
 
-| Specification                                                                      | Rejection                                                                                                                                        | Satisfied when                                                               |
-| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| [`MembershipDoesNotAlreadyExist`](specifications/MembershipDoesNotAlreadyExist.ts) | [`MembershipAlreadyExists`](specifications/MembershipDoesNotAlreadyExist.rejection.ts): `MEMBERSHIP_ALREADY_EXISTS`, "Membership already exists" | The decision state is `initial`: no `MembershipOpened.v1` for either concern |
+| Specification                                                                         | Rejection                                                                                                                                           | Satisfied when                                                               |
+| ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| [`MembershipDoesNotAlreadyExist`](../specifications/MembershipDoesNotAlreadyExist.ts) | [`MembershipAlreadyExists`](../specifications/MembershipDoesNotAlreadyExist.rejection.ts): `MEMBERSHIP_ALREADY_EXISTS`, "Membership already exists" | The decision state is `initial`: no `MembershipOpened.v1` for either concern |
 
 The decision reads two concerns:
 
@@ -241,7 +241,7 @@ The decision reads two concerns:
 - `EmailRegistration#<email>`: every membership opened with this email. This is
   what keeps an email to one membership.
 
-[`evolveOpenMembership`](evolve.ts) folds the events of both into a
+[`evolveOpenMembership`](../evolve.ts) folds the events of both into a
 `DecisionState`: `initial` with the id, or `open` with the id, name and email.
 `MembershipOpened.v1` is tagged with both concerns, so the next decision for
 the same email reads it.
@@ -266,7 +266,7 @@ claims.
 | `X-Causation-ID`   | No       | Causation id; a new UUIDv7 if absent   |
 
 The body is JSON, parsed with
-[`openMembershipSchema`](adapters/inbound/schema.ts):
+[`openMembershipSchema`](../adapters/inbound/schema.ts):
 
 | Field   | Type   | Rule                  |
 | ------- | ------ | --------------------- |
@@ -288,7 +288,7 @@ The body is JSON, parsed with
 
 ### Command
 
-`OpenMembership`, [`command.ts`](command.ts):
+`OpenMembership`, [`command.ts`](../command.ts):
 
 | Field       | Value                                                        |
 | ----------- | ------------------------------------------------------------ |
