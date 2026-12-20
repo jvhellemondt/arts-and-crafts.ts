@@ -46,7 +46,14 @@ export class InMemoryOutbox implements Outbox, SimulateFaults {
         reason: "The Outbox has been set to offline mode",
       });
 
-    const row: OutboxRow = { id: rowIdFor(outcome), stagedAt: Date.now(), outcome };
+    const row: OutboxRow = {
+      id:
+        outcome.kind === "rejection"
+          ? createStreamKey("Rejection", outcome.metadata.causationId)
+          : uuidv7(),
+      stagedAt: Date.now(),
+      outcome,
+    };
     return this.datasource
       .read<OutboxRow>(OUTBOX_TABLE)
       .andThen((rows) =>
@@ -55,10 +62,4 @@ export class InMemoryOutbox implements Outbox, SimulateFaults {
           : this.datasource.write(OUTBOX_TABLE, [row]),
       );
   }
-}
-
-function rowIdFor(outcome: WithMetadata<Outcome>): string {
-  return outcome.kind === "rejection"
-    ? createStreamKey("Rejection", outcome.metadata.causationId)
-    : uuidv7();
 }
