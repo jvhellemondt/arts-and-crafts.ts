@@ -151,6 +151,9 @@ AWS Lambda — both driving the same handlers.
 
 - [`COMPONENTS.md`](./COMPONENTS.md) — a reference entry for every
   non-test source file in this app.
+- [`docs/modules/`](./docs/modules) — the architecture docs of each
+  bounded context, one folder per module, with a page per use case at the use
+  case's path.
 - [`docs/business-case/`](./docs/business-case) — the domain-modelling
   story behind the Membership bounded context (event storming, aggregate
   design, BDD scenarios) and how it fits the wider Institute of Digital

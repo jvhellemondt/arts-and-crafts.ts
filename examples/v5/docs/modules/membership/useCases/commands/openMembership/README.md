@@ -1,6 +1,6 @@
 # openMembership
 
-Part of the [Membership](../../../../docs/README.md) bounded context.
+Part of the [Membership](../../../README.md) bounded context.
 
 ## Overview
 
@@ -29,41 +29,65 @@ membership, verifies their email, accepts the terms of service and activates
 the membership.
 
 ```mermaid
-block-beta
-  columns 9
-  t1["Member:<br/>sign-up form"] space t3["Staff:<br/>membership list"] t4["SendVerificationEmail"] t5["Member:<br/>verification link"] space t7["Member:<br/>terms form"] t8["Member:<br/>activate"] t9["SendWelcomeMail"]
-  c1["OpenMembership"] space r3["ListMemberships"] space c5["VerifyEmail"] space c7["AcceptTermsOfService"] c8["ActivateMembership"] space
-  space e2["MembershipOpened.v1"] space space space e6["EmailVerified"] e7["TermsOfServiceAccepted"] e8["MembershipActivated"] space
-  t1 --> c1
-  c1 --> e2
-  e2 --> r3
-  r3 --> t3
-  e2 --> t4
-  t5 --> c5
-  c5 --> e6
-  t7 --> c7
-  c7 --> e7
-  t8 --> c8
-  c8 --> e8
-  e8 --> t9
+flowchart LR
+  subgraph s1 ["openMembership"]
+    direction TB
+    t1["Member:<br/>sign-up form"] --> c1["OpenMembership"] --> e2["MembershipOpened.v1"]
+  end
+  subgraph s2 ["listMemberships"]
+    direction TB
+    t3["Staff:<br/>membership list"] --- r3["ListMemberships"]
+  end
+  subgraph s3 ["sendVerificationEmail"]
+    direction TB
+    t4["SendVerificationEmail"]
+  end
+  subgraph s4 ["verifyEmail"]
+    direction TB
+    t5["Member:<br/>verification link"] --> c5["VerifyEmail"] --> e6["EmailVerified"]
+  end
+  subgraph s5 ["acceptTermsOfService"]
+    direction TB
+    t7["Member:<br/>terms form"] --> c7["AcceptTermsOfService"] --> e7["TermsOfServiceAccepted"]
+  end
+  subgraph s6 ["activateMembership"]
+    direction TB
+    t8["Member:<br/>activate"] --> c8["ActivateMembership"] --> e8["MembershipActivated"]
+  end
+  subgraph s7 ["sendWelcomeMail"]
+    direction TB
+    t9["SendWelcomeMail"]
+  end
+  s1 -- MembershipOpened.v1 --> s2
+  s1 -- MembershipOpened.v1 --> s3
+  s3 -- verification email --> s4
+  s4 --> s5
+  s5 --> s6
+  s6 -- MembershipActivated --> s7
   classDef trigger fill:#ffffff,stroke:#495057,color:#212529
   classDef command fill:#cfe3ff,stroke:#1c4fa8,color:#0b2a5b
   classDef event fill:#ffd8a8,stroke:#c2410c,color:#5a2300
   classDef readModel fill:#c3f0c8,stroke:#2b8a3e,color:#0b3d17
   classDef automation fill:#dee2e6,stroke:#495057,color:#212529
-  classDef thisSlice stroke-width:4px
-  classDef planned stroke-dasharray:6 4
   class t1,t3,t5,t7,t8 trigger
   class c1,c5,c7,c8 command
   class e2,e6,e7,e8 event
   class r3 readModel
   class t4,t9 automation
-  class t1,c1,e2 thisSlice
-  class t5,c5,e6,t7,c7,e7,t8,c8,e8,t9 planned
+  style s1 stroke:#212529,stroke-width:4px
+  style s2 fill:none,stroke:#adb5bd
+  style s3 fill:none,stroke:#adb5bd
+  style s4 fill:none,stroke:#adb5bd,stroke-dasharray:6 4
+  style s5 fill:none,stroke:#adb5bd,stroke-dasharray:6 4
+  style s6 fill:none,stroke:#adb5bd,stroke-dasharray:6 4
+  style s7 fill:none,stroke:#adb5bd,stroke-dasharray:6 4
 ```
 
-Thick outline: this use case. Dashed: designed, not built yet. Blue: commands,
-orange: events, green: read models, grey: automations.
+One column per slice, in the order they happen. In each column the trigger (a
+person or an automation) is at the top, the command or read model in the
+middle, the events at the bottom. Thick outline: this use case. Dashed: designed,
+not built yet. Blue: commands, orange: events, green: read models, grey:
+automations.
 
 1. **openMembership** (this use case): the member opens a membership, and
    `MembershipOpened.v1` is appended.
@@ -94,16 +118,13 @@ What openMembership has to provide for the rest of the process:
 ## Event model
 
 ```mermaid
-block-beta
-  columns 3
-  t1["Member:<br/>sign-up form<br/>name, email"] space space
-  space c1["OpenMembership<br/>membershipId, name, email"] space
-  space space e1["MembershipOpened.v1<br/>membershipId, name, email"]
-  t1 --> c1
-  c1 --> e1
+flowchart TB
+  t1["Member:<br/>sign-up form<br/>name, email"] --> c1["OpenMembership<br/>membershipId, name, email"] --> e1["MembershipOpened.v1<br/>membershipId, name, email"]
   classDef trigger fill:#ffffff,stroke:#495057,color:#212529
   classDef command fill:#cfe3ff,stroke:#1c4fa8,color:#0b2a5b
   classDef event fill:#ffd8a8,stroke:#c2410c,color:#5a2300
+  classDef readModel fill:#c3f0c8,stroke:#2b8a3e,color:#0b3d17
+  classDef automation fill:#dee2e6,stroke:#495057,color:#212529
   class t1 trigger
   class c1 command
   class e1 event
@@ -197,15 +218,15 @@ Source: [components.puml](components.puml).
 
 | Port                                                                                                                                                  | Implementation                                                                        | Runs on                                                             |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `HandleCommand<OpenMembershipCommand, ResultAsync<OpenMembershipDecision, GatewayFailure>>`                                                           | [`OpenMembershipHandler`](../handler.ts)                                              | In the adapter's process                                            |
-| `LoadDecisionState<MembershipEventV1, ResultAsync<DecisionState, GatewayFailure>>`                                                                    | [`OpenMembershipRepository`](../repository.ts), which also appends                    | In the adapter's process                                            |
-| `EvaluateCandidate<DecisionState>`                                                                                                                    | [`MembershipDoesNotAlreadyExist`](../specifications/MembershipDoesNotAlreadyExist.ts) | In the adapter's process                                            |
+| `HandleCommand<OpenMembershipCommand, ResultAsync<OpenMembershipDecision, GatewayFailure>>`                                                           | [`OpenMembershipHandler`](../../../../../../modules/membership/useCases/commands/openMembership/handler.ts)                                              | In the adapter's process                                            |
+| `LoadDecisionState<MembershipEventV1, ResultAsync<DecisionState, GatewayFailure>>`                                                                    | [`OpenMembershipRepository`](../../../../../../modules/membership/useCases/commands/openMembership/repository.ts), which also appends                    | In the adapter's process                                            |
+| `EvaluateCandidate<DecisionState>`                                                                                                                    | [`MembershipDoesNotAlreadyExist`](../../../../../../modules/membership/useCases/commands/openMembership/specifications/MembershipDoesNotAlreadyExist.ts) | In the adapter's process                                            |
 | `LoadDomainEvents`: `load(concerns)` returns the events tagged with any of them, and a version per concern                                            | `InMemoryEventStore`                                                                  | Memory today; DynamoDB `event_store` and `event_tags` in the target |
 | `AppendToEventStore`: `append(events, versions)` writes the events and their tags, after checking each concern in `versions` is still at that version | `InMemoryEventStore`                                                                  | Memory today; DynamoDB `event_store` and `event_tags` in the target |
 | `StageOutcomes` as the outbox: `stage(outcome)`                                                                                                       | `InMemoryOutbox`                                                                      | Memory today; DynamoDB `outbox` in the target                       |
 
-The inbound adapters are [`hono.ts`](../adapters/inbound/hono.ts) and
-[`lambda.ts`](../adapters/inbound/lambda.ts). They differ only in how they read
+The inbound adapters are [`hono.ts`](../../../../../../modules/membership/useCases/commands/openMembership/adapters/inbound/hono.ts) and
+[`lambda.ts`](../../../../../../modules/membership/useCases/commands/openMembership/adapters/inbound/lambda.ts). They differ only in how they read
 the request and write the response. Both take the event store and the outbox,
 and build the repository and the handler themselves.
 
@@ -237,8 +258,7 @@ while the function stays warm, and are not shared with any other function.
 | Invalid `PARSE_FAILED`                       | `400 { code, reason }`            | Yes, with `validationErrors` and the request's metadata      | No      |
 | Failure `GATEWAY_FAILURE`, on load or append | `503 { code: "GATEWAY_FAILURE" }` | Yes, with the gateway and reason, and the request's metadata | No      |
 
-Membership retries nothing; the client retries, with the same `X-Command-ID`
-([ADR-0016](../../../../../../../../packages/v5/docs/adr/0016-a-command-is-idempotent-by-its-client-chosen-id.md)).
+Membership retries nothing; the client retries, with the same `X-Command-ID`.
 A retry after a `503` is handled as if it were the first attempt. A retry after
 a `202` that never arrived gets the same `202` and membership id. A rejected
 command records nothing, so its retry is decided again and gets `409` again.
@@ -252,7 +272,7 @@ is `MALFORMED_JSON`; `{}` on Lambda is `PARSE_FAILED`.
 
 | Specification                                                                         | Rejection                                                                                                                                           | Satisfied when                                                               |
 | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| [`MembershipDoesNotAlreadyExist`](../specifications/MembershipDoesNotAlreadyExist.ts) | [`MembershipAlreadyExists`](../specifications/MembershipDoesNotAlreadyExist.rejection.ts): `MEMBERSHIP_ALREADY_EXISTS`, "Membership already exists" | The decision state is `initial`: no `MembershipOpened.v1` for either concern |
+| [`MembershipDoesNotAlreadyExist`](../../../../../../modules/membership/useCases/commands/openMembership/specifications/MembershipDoesNotAlreadyExist.ts) | [`MembershipAlreadyExists`](../../../../../../modules/membership/useCases/commands/openMembership/specifications/MembershipDoesNotAlreadyExist.rejection.ts): `MEMBERSHIP_ALREADY_EXISTS`, "Membership already exists" | The decision state is `initial`: no `MembershipOpened.v1` for either concern |
 
 The decision reads two concerns:
 
@@ -261,7 +281,7 @@ The decision reads two concerns:
 - `EmailRegistration#<email>`: every membership opened with this email. This is
   what keeps an email to one membership.
 
-[`evolveOpenMembership`](../evolve.ts) folds the events of both into a
+[`evolveOpenMembership`](../../../../../../modules/membership/useCases/commands/openMembership/evolve.ts) folds the events of both into a
 `DecisionState`: `initial` with the id, or `open` with the id, name and email.
 `MembershipOpened.v1` is tagged with both concerns, so the next decision for
 the same email reads it.
@@ -291,7 +311,7 @@ claims.
 | `X-Command-ID`     | Yes      | Command id the client chose; the same on every retry, `400 NO_COMMAND_ID` if absent |
 
 The body is JSON, parsed with
-[`openMembershipSchema`](../adapters/inbound/schema.ts):
+[`openMembershipSchema`](../../../../../../modules/membership/useCases/commands/openMembership/adapters/inbound/schema.ts):
 
 | Field   | Type   | Rule                  |
 | ------- | ------ | --------------------- |
@@ -313,7 +333,7 @@ The body is JSON, parsed with
 
 ### Command
 
-`OpenMembership`, [`command.ts`](../command.ts):
+`OpenMembership`, [`command.ts`](../../../../../../modules/membership/useCases/commands/openMembership/command.ts):
 
 | Field       | Value                                                        |
 | ----------- | ------------------------------------------------------------ |

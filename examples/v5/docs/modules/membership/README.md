@@ -80,7 +80,7 @@ Source: [deployment.puml](deployment.puml).
 
 ### Commands
 
-- [openMembership](../useCases/commands/openMembership/docs/README.md): a prospective
+- [openMembership](useCases/commands/openMembership/README.md): a prospective
   member opens a membership with a name and an email.
 - verifyEmail: the member hands back the verification token. Not built yet.
 - acceptTermsOfService: the member accepts a version of the terms. Not built
