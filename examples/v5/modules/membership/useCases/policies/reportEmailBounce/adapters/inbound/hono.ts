@@ -8,11 +8,11 @@ import { parseSchema } from "@arts-and-crafts/v5-utils/adapters/inbound";
 import type { Metadata } from "@arts-and-crafts/v5/core/shapes";
 import { ResultAsync, errAsync, okAsync } from "neverthrow";
 import type { Outbox } from "@examples/shared/adapters/outbound/Outbox.ts";
-import { ReportEmailBounceHandler } from "../../handler.ts";
+import { Handler } from "../../handler.ts";
 import { emailDeliveryReport } from "../../report.ts";
 
 export function createReportEmailBounceHonoHandler(outbox: Outbox) {
-  const handler = new ReportEmailBounceHandler(outbox);
+  const handler = new Handler(outbox);
 
   return (c: Context) => {
     return ResultAsync.combine([correlationIdFromHeaders()(c), causationIdFromHeaders()(c)])

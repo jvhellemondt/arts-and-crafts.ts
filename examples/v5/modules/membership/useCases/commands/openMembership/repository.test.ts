@@ -1,6 +1,6 @@
 import { InMemoryEventStore } from "@examples/shared/adapters/outbound/EventStore.InMemory.ts";
 import { randomUUID } from "node:crypto";
-import { OpenMembershipRepository } from "./repository.ts";
+import { Repository } from "./repository.ts";
 import { ANCHOR_EMAIL, ANCHOR_MEMBERSHIP } from "@examples/modules/membership/core/anchors.ts";
 import type { MembershipOpenedV1 } from "@examples/modules/membership/core/events/v1/MembershipOpenedV1.ts";
 import { createStreamKey } from "@examples/shared/utils/createStreamKey.ts";
@@ -22,13 +22,13 @@ const makeEvent = (aggregateId: string): MembershipOpenedV1 => ({
   payload: { membershipId: aggregateId, name: "Jane Doe", email: validEmail },
 });
 
-describe("OpenMembershipRepository", () => {
+describe("Repository", () => {
   let eventStore: InMemoryEventStore<MembershipEventV1>;
-  let repository: OpenMembershipRepository;
+  let repository: Repository;
 
   beforeEach(() => {
     eventStore = new InMemoryEventStore<MembershipEventV1>();
-    repository = new OpenMembershipRepository(eventStore);
+    repository = new Repository(eventStore);
   });
 
   describe("load", () => {

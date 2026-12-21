@@ -7,7 +7,7 @@ import { InMemoryProjectionStore } from "@examples/shared/adapters/outbound/Proj
 import type { MembershipEventV1 } from "@examples/modules/membership/core/events/index.ts";
 import {
   emptyProjection,
-  type ListMembershipsProjection,
+  type Projection as ListMembershipsProjection,
   type MembershipSummary,
 } from "@examples/modules/membership/useCases/queries/listMemberships/projection.ts";
 

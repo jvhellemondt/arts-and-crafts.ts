@@ -1,4 +1,4 @@
-import type { OpenMembershipDecision } from "./decision.ts";
+import type { Decision } from "./decision.ts";
 import { OPEN_MEMBERSHIP, type OpenMembershipCommand } from "./command.ts";
 import { v7 as uuidv7 } from "uuid";
 import { MembershipDoesNotAlreadyExist } from "./specifications/MembershipDoesNotAlreadyExist.ts";
@@ -7,10 +7,7 @@ import { createStreamKey } from "@examples/shared/utils/createStreamKey.ts";
 import { commandConcern } from "@examples/shared/utils/commandConcern.ts";
 import { ANCHOR_EMAIL, ANCHOR_MEMBERSHIP } from "@examples/modules/membership/core/anchors.ts";
 
-export function decideOpenMembership(
-  state: DecisionState,
-  command: OpenMembershipCommand,
-): OpenMembershipDecision {
+export function decide(state: DecisionState, command: OpenMembershipCommand): Decision {
   const spec = new MembershipDoesNotAlreadyExist();
   if (!spec.isSatisfiedBy(state)) {
     return {

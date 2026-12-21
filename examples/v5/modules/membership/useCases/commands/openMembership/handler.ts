@@ -3,18 +3,18 @@ import type { GatewayFailure } from "@arts-and-crafts/v5/adapters/outbound/shape
 import type { AppendFailure } from "@examples/shared/adapters/outbound/EventStore.InMemory.ts";
 import { commandConcern } from "@examples/shared/utils/commandConcern.ts";
 import type { OpenMembershipCommand } from "./command.ts";
-import { decideOpenMembership } from "./decide.ts";
-import type { OpenMembershipRepository } from "./repository.ts";
-import type { OpenMembershipDecision } from "./decision.ts";
+import { decide } from "./decide.ts";
+import type { Repository } from "./repository.ts";
+import type { Decision } from "./decision.ts";
 import { type ResultAsync, errAsync, okAsync } from "neverthrow";
 
-export class OpenMembershipHandler implements HandleCommand<
+export class Handler implements HandleCommand<
   OpenMembershipCommand,
-  ResultAsync<OpenMembershipDecision, GatewayFailure>
+  ResultAsync<Decision, GatewayFailure>
 > {
-  constructor(private readonly repository: OpenMembershipRepository) {}
+  constructor(private readonly repository: Repository) {}
 
-  handle(command: OpenMembershipCommand): ResultAsync<OpenMembershipDecision, GatewayFailure> {
+  handle(command: OpenMembershipCommand): ResultAsync<Decision, GatewayFailure> {
     return this.attempt(command)
       .orElse((failure) =>
         isConflictOverTheDecision(failure, command) ? this.attempt(command) : errAsync(failure),
@@ -22,13 +22,11 @@ export class OpenMembershipHandler implements HandleCommand<
       .mapErr((failure): GatewayFailure => ({ ...failure, code: "GATEWAY_FAILURE" }));
   }
 
-  private attempt(
-    command: OpenMembershipCommand,
-  ): ResultAsync<OpenMembershipDecision, AppendFailure> {
+  private attempt(command: OpenMembershipCommand): ResultAsync<Decision, AppendFailure> {
     return this.repository
       .load(command.payload.membershipId, command.payload.email)
       .andThen(({ state, versions }) => {
-        const decision = decideOpenMembership(state, command);
+        const decision = decide(state, command);
         return decision.accepted
           ? this.repository.append(decision.events, versions).map(() => decision)
           : okAsync(decision);

@@ -159,13 +159,13 @@ The subscription advances its checkpoint only after the side effect succeeded, s
 
 ### Projection Strategy
 
-Each query use case has a dedicated projector:
+Each query use case has a dedicated `Projector`:
 
-| Projector | Subscribes to | Maintains |
+| Query use case | Subscribes to | Maintains |
 |-----------|--------------|-----------|
-| `GetMembershipProjector` | All Membership events | `MemberDetail` (single-member view) |
-| `ListMembershipsProjector` | `MembershipOpened`, `MembershipActivated`, `MembershipClosed`, `MembershipSuspended` | `MemberList` (paginated admin view) |
-| `PendingActivationsProjector` | `MembershipOpened`, `EmailVerified`, `TermsOfServiceAccepted`, `MembershipActivated` | `PendingActivations` (funnel view) |
+| `getMembership` | All Membership events | `MemberDetail` (single-member view) |
+| `listMemberships` | `MembershipOpened`, `MembershipActivated`, `MembershipClosed`, `MembershipSuspended` | `MemberList` (paginated admin view) |
+| `pendingActivations` | `MembershipOpened`, `EmailVerified`, `TermsOfServiceAccepted`, `MembershipActivated` | `PendingActivations` (funnel view) |
 
 Projections are rebuilt by replaying the event store from position 0. In production, projectors maintain a checkpoint and process only new events.
 

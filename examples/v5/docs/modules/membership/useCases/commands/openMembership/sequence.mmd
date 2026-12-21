@@ -1,0 +1,75 @@
+sequenceDiagram
+  autonumber
+  actor Member
+  participant Adapter as Inbound adapter<br/>(Hono or Lambda)
+  participant Handler
+  participant Repository
+  participant Decider as decide
+  participant EventStore as Event store
+  participant Outbox
+
+  Member->>Adapter: POST /membership/open { name, email }
+  Adapter->>Adapter: metadata from X-Correlation-ID and X-Causation-ID, or new UUIDv7s
+  Adapter->>Adapter: command id from X-Command-ID
+  Adapter->>Adapter: parse the JSON body
+  break no command id, no body, or malformed JSON
+    Adapter-)Outbox: stage Invalid NO_COMMAND_ID, NO_BODY or MALFORMED_JSON, best effort
+    Adapter-->>Member: 400 { code, reason }
+  end
+  Adapter->>EventStore: load([Command#35;commandId])
+  break event store unavailable
+    Adapter-)Outbox: stage Failure GATEWAY_FAILURE, best effort
+    Adapter-->>Member: 503 { code: GATEWAY_FAILURE }
+  end
+  break the command was already recorded
+    EventStore-->>Adapter: [MembershipOpened.v1]
+    Adapter-->>Member: 202 { accepted: true, id: recorded membershipId }
+  end
+  Adapter->>Adapter: parse with schema
+  break body does not match the schema
+    Adapter-)Outbox: stage Invalid PARSE_FAILED with validationErrors, best effort
+    Adapter-->>Member: 400 { code, reason }
+  end
+  Adapter->>Adapter: OpenMembership with the command id and a new membershipId
+  Adapter->>Handler: handle(OpenMembership)
+  Handler->>Repository: load(membershipId, email)
+  Repository->>EventStore: load([Membership#35;membershipId, EmailRegistration#35;email])
+  break event store unavailable
+    EventStore-->>Repository: GatewayFailure
+    Repository-->>Handler: GatewayFailure
+    Handler-->>Adapter: GatewayFailure
+    Adapter-)Outbox: stage Failure GATEWAY_FAILURE, best effort
+    Adapter-->>Member: 503 { code: GATEWAY_FAILURE }
+  end
+  EventStore-->>Repository: events and versions
+  Repository->>Repository: evolve into a DecisionState
+  Repository-->>Handler: DecisionState and versions
+  Handler->>Decider: decide(state, command)
+  alt a membership is already open for this email
+    Decider-->>Handler: rejected, MembershipAlreadyExists
+    Handler-->>Adapter: rejected decision
+    Adapter-)Outbox: stage the rejection, best effort
+    Adapter-->>Member: 409 { code: MEMBERSHIP_ALREADY_EXISTS, reason }
+  else no membership for this email
+    Decider-->>Handler: accepted, [MembershipOpened.v1]
+    Handler->>Repository: append([MembershipOpened.v1], versions)
+    Repository->>EventStore: append(events, { ...versions, Command#35;commandId: 0 })
+    opt a concern the decision read moved on, but not Command#35;commandId
+      EventStore-->>Repository: CONCURRENCY_CONFLICT
+      Repository-->>Handler: CONCURRENCY_CONFLICT
+      Handler->>Repository: load, decide and append once more
+      Note over Handler,Repository: the email is now claimed, so the second decision is usually the 409 above
+    end
+    alt append fails, the same command was appended meanwhile, or the second attempt conflicts too
+      EventStore-->>Repository: failure
+      Repository-->>Handler: failure
+      Handler-->>Adapter: GatewayFailure
+      Adapter-)Outbox: stage Failure GATEWAY_FAILURE, best effort
+      Adapter-->>Member: 503 { code: GATEWAY_FAILURE }
+    else appended
+      EventStore-->>Repository: ok
+      Repository-->>Handler: ok
+      Handler-->>Adapter: accepted decision
+      Adapter-->>Member: 202 { accepted: true, id: membershipId }
+    end
+  end

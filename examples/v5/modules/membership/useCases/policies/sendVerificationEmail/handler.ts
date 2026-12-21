@@ -4,10 +4,7 @@ import type { EmailGateway } from "@examples/shared/adapters/outbound/EmailGatew
 import type { MembershipOpenedV1 } from "@examples/modules/membership/core/events/v1/MembershipOpenedV1.ts";
 import type { ResultAsync } from "neverthrow";
 
-export class SendVerificationEmailHandler implements HandleEvent<
-  MembershipOpenedV1,
-  ResultAsync<void, GatewayFailure>
-> {
+export class Handler implements HandleEvent<MembershipOpenedV1, ResultAsync<void, GatewayFailure>> {
   constructor(private readonly email: EmailGateway) {}
 
   handle(event: MembershipOpenedV1): ResultAsync<void, GatewayFailure> {

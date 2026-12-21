@@ -8,9 +8,9 @@ import { InMemoryEmailGateway } from "@examples/shared/adapters/outbound/EmailGa
 import { createSendVerificationEmailSubscription } from "@examples/modules/membership/useCases/policies/sendVerificationEmail/adapters/inbound/eventStore.ts";
 import {
   emptyProjection,
-  type ListMembershipsProjection,
+  type Projection as ListMembershipsProjection,
 } from "@examples/modules/membership/useCases/queries/listMemberships/projection.ts";
-import { ListMembershipsProjector } from "@examples/modules/membership/useCases/queries/listMemberships/projector.ts";
+import { Projector as ListMembershipsProjector } from "@examples/modules/membership/useCases/queries/listMemberships/projector.ts";
 import { createHonoApp } from "./apps/hono/index.ts";
 import type { MembershipEventV1 } from "@examples/modules/membership/core/events/index.ts";
 

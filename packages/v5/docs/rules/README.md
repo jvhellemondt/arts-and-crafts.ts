@@ -11,6 +11,7 @@ in `docs/adr/` instead — see [ADR-0000](../adr/0000-madr-template-for-adr.md).
 ## Index
 
 - [Edit ADRs in place](./edit-adrs-in-place.md)
+- [Leave the use case's name off its parts](./leave-the-use-case-name-off-its-parts.md)
 - [No comments in code](./no-comments-in-code.md)
 - [No unsafe unwrap in tests](./no-unsafe-unwrap-in-tests.md)
 - [Use `node:assert` for runtime assertions](./use-node-assert.md)

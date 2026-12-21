@@ -1,0 +1,13 @@
+block-beta
+  columns 2
+  t1["Member:<br/>sign-up form<br/>name, email"] space
+  c1["OpenMembership<br/>membershipId, name, email"] space
+  space e1["MembershipOpened.v1<br/>membershipId, name, email"]
+  t1 --> c1
+  c1 --> e1
+  classDef trigger fill:#ffffff,stroke:#495057,color:#212529
+  classDef command fill:#cfe3ff,stroke:#1c4fa8,color:#0b2a5b
+  classDef event fill:#ffd8a8,stroke:#c2410c,color:#5a2300
+  class t1 trigger
+  class c1 command
+  class e1 event
