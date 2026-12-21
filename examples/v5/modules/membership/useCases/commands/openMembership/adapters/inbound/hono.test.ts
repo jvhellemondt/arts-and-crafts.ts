@@ -174,4 +174,18 @@ describe("createOpenMembershipHonoHandler", () => {
     expect(res.status).toBe(202);
     expect(await res.json()).toMatchObject({ accepted: true });
   });
+
+  it("stages the rejection once when a rejected command is retried", async () => {
+    await post(app, JSON.stringify(VALID_PAYLOAD));
+    const commandId = randomUUID();
+    await post(app, JSON.stringify(VALID_PAYLOAD), commandId);
+    const res = await post(app, JSON.stringify(VALID_PAYLOAD), commandId);
+    expect(res.status).toBe(409);
+    expect(await staged()).toEqual([
+      expect.objectContaining({
+        id: `Rejection#${commandId}`,
+        outcome: expect.objectContaining({ kind: "rejection", code: "MEMBERSHIP_ALREADY_EXISTS" }),
+      }),
+    ]);
+  });
 });

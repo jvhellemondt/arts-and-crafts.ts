@@ -112,7 +112,7 @@ The target on AWS. None of it is provisioned yet.
 | Lambda function `openMembership`                    | Runs the Lambda inbound adapter                  | One invocation per request                                                                                                                                                                                                                |
 | DynamoDB table `event_tags`                         | Find a recorded command, load the decision state | `Query` on the concern: `Command#<commandId>` first, then `Membership#<membershipId>` and `EmailRegistration#<email>`                                                                                                                     |
 | DynamoDB table `event_store`                        | Load the decision state, append the event        | `BatchGetItem` on the global positions the tags point to; `TransactWriteItems` for the event and its three tags, conditional on each concern the decision read still being at its loaded version, and on no tag for `Command#<commandId>` |
-| DynamoDB table `outbox`                             | Stage an outcome                                 | `PutItem`                                                                                                                                                                                                                                 |
+| DynamoDB table `outbox`                             | Stage an outcome                                 | `PutItem`, for a rejection conditional on no row with its id                                                                                                                                                                              |
 
 Today the Lambda function keeps its event store and outbox in memory: they last
 while the function stays warm, and are not shared with any other function.
@@ -123,7 +123,7 @@ while the function stays warm, and are not shared with any other function.
 | -------------------------------------------- | --------------------------------- | ------------------------------------------------------------ | ------- |
 | Accepted, `MembershipOpened.v1` appended     | `202 { accepted: true, id }`      | No: the event is in the event store                          | No      |
 | Already recorded for this command id         | `202 { accepted: true, id }`      | No: nothing new happened                                     | No      |
-| Rejection `MEMBERSHIP_ALREADY_EXISTS`        | `409 { code, reason }`            | Yes, with the command's metadata and its id as causation     | No      |
+| Rejection `MEMBERSHIP_ALREADY_EXISTS`        | `409 { code, reason }`            | Yes, once per command id, with its id as causation           | No      |
 | Invalid `NO_COMMAND_ID`                      | `400 { code, reason }`            | Yes, with the request's metadata                             | No      |
 | Invalid `NO_BODY`                            | `400 { code, reason }`            | Yes, with the request's metadata                             | No      |
 | Invalid `MALFORMED_JSON`                     | `400 { code, reason }`            | Yes, with the request's metadata                             | No      |
@@ -136,7 +136,8 @@ decision is the answer. Otherwise the client retries, with the same
 `X-Command-ID`.
 A retry after a `503` is handled as if it were the first attempt. A retry after
 a `202` that never arrived gets the same `202` and membership id. A rejected
-command records nothing, so its retry is decided again and gets `409` again.
+command records nothing, so its retry is decided again and gets `409` again;
+the outbox already holds its rejection, so nothing new is staged.
 A retry with a new command id is a new command: after a `202` it gets `409`,
 because the email is already claimed.
 
@@ -250,8 +251,10 @@ and when it was inserted.
 
 ### Staged outcome
 
-An outbox row is `{ id, stagedAt, outcome }`, `id` a UUIDv7 and `stagedAt` in
-milliseconds since the epoch. The outcome is one of:
+An outbox row is `{ id, stagedAt, outcome }`, with `stagedAt` in milliseconds
+since the epoch. A rejection's `id` is `Rejection#<command id>`, and a second
+rejection for the same command is not staged; any other outcome's `id` is a
+new UUIDv7. The outcome is one of:
 
 | Outcome   | Fields                                                                                                                       |
 | --------- | ---------------------------------------------------------------------------------------------------------------------------- |

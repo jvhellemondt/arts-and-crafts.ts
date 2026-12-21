@@ -220,7 +220,7 @@ const sendVerificationEmail = createSendVerificationEmailSubscription(
 
 **Type:** Outbound adapter — outcome outbox
 
-**What it is.** `InMemoryOutbox` is the message bus for bad outcomes, backed by an `InMemoryDatasource`. `stage(outcome)` takes a `Rejection`, a `Failure` or an `Invalid` carrying its `metadata`, and writes one `OutboxRow` — the outcome, an id and the time it was staged — to the `outbox` table.
+**What it is.** `InMemoryOutbox` is the message bus for bad outcomes, backed by an `InMemoryDatasource`. `stage(outcome)` takes a `Rejection`, a `Failure` or an `Invalid` carrying its `metadata`, and writes one `OutboxRow` — the outcome, an id and the time it was staged — to the `outbox` table. A rejection's id is `Rejection#<causationId>`, and a rejection whose id is already staged is not written again, so a retried command that is rejected again stages nothing new; a failure or invalid outcome gets a new UUIDv7 id on every attempt.
 
 **Capabilities implemented:**
 - `StageOutcomes` (as `Outbox`, see below) — accept outcomes from inbound adapters and policy handlers.

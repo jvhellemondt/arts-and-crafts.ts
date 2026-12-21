@@ -62,13 +62,13 @@ command's events.
 - Clients can retry a command any number of times. It is recorded at most
   once, and every retry after it was recorded gets the same answer.
 - Concurrent attempts of the same command are safe, not just sequential ones.
+- A rejected command records no events, so a retry runs the decider again and
+  gets the same `409`. The outbox stages a rejection once per command id
+  (ADR-0005), so the retry stages nothing new.
 
 ### Negative
 
 - Every client has to send `X-Command-ID`. A request without it is refused.
-- A rejected command records no events, so a retry runs the decider again and
-  stages the rejection again. The answer is the same, because the rejection
-  follows from the same state.
 - A command id that is reused with a different body gets the recorded answer.
   The body of the retry is parsed but not compared.
 - The race-losing attempt answers `503`, not the recorded answer. The client

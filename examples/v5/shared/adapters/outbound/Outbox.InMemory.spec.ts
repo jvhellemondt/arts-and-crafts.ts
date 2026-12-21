@@ -1,4 +1,4 @@
-import type { Invalid, WithMetadata } from "@arts-and-crafts/v5/core/shapes";
+import type { Invalid, Rejection, WithMetadata } from "@arts-and-crafts/v5/core/shapes";
 import { InMemoryOutbox, type OutboxRow } from "./Outbox.InMemory.ts";
 import { InMemoryDatasource, OUTBOX_TABLE } from "./InMemoryDatasource.ts";
 import { randomUUID } from "node:crypto";
@@ -8,6 +8,13 @@ const makeInvalid = (code: string): WithMetadata<Invalid> => ({
   code,
   reason: "The candidate did not match the schema",
   metadata: { correlationId: randomUUID(), causationId: randomUUID() },
+});
+
+const makeRejection = (causationId: string): WithMetadata<Rejection> => ({
+  kind: "rejection",
+  code: "MEMBERSHIP_ALREADY_EXISTS",
+  reason: "Membership already exists",
+  metadata: { correlationId: randomUUID(), causationId },
 });
 
 describe("InMemoryOutbox", () => {
@@ -47,6 +54,26 @@ describe("InMemoryOutbox", () => {
 
     const [first, second] = await readTable();
     expect(first?.id).not.toBe(second?.id);
+  });
+
+  it("stages a rejection once per cause", async () => {
+    await outbox.stage(makeRejection("command-1"));
+    await outbox.stage(makeRejection("command-1"));
+    await outbox.stage(makeRejection("command-2"));
+
+    expect((await readTable()).map((row) => row.id)).toEqual([
+      "Rejection#command-1",
+      "Rejection#command-2",
+    ]);
+  });
+
+  it("stages an invalid outcome on every attempt, whatever its cause", async () => {
+    const outcome = makeInvalid("PARSE_FAILED");
+
+    await outbox.stage(outcome);
+    await outbox.stage(outcome);
+
+    expect(await readTable()).toHaveLength(2);
   });
 
   it("appends to what the datasource already holds", async () => {

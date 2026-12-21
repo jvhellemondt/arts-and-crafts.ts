@@ -169,4 +169,18 @@ describe("createOpenMembershipLambdaHandler", () => {
     const res = await invoke(buildEvent(VALID_PAYLOAD, commandId));
     expect(res.statusCode).toBe(202);
   });
+
+  it("stages the rejection once when a rejected command is retried", async () => {
+    await invoke(buildEvent(VALID_PAYLOAD));
+    const commandId = randomUUID();
+    await invoke(buildEvent(VALID_PAYLOAD, commandId));
+    const res = await invoke(buildEvent(VALID_PAYLOAD, commandId));
+    expect(res.statusCode).toBe(409);
+    expect(await staged()).toEqual([
+      expect.objectContaining({
+        id: `Rejection#${commandId}`,
+        outcome: expect.objectContaining({ kind: "rejection", code: "MEMBERSHIP_ALREADY_EXISTS" }),
+      }),
+    ]);
+  });
 });
