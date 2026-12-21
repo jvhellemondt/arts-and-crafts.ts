@@ -2,9 +2,9 @@ sequenceDiagram
   autonumber
   actor Member
   participant Adapter as Inbound adapter<br/>(Hono or Lambda)
-  participant Handler as OpenMembershipHandler
-  participant Repository as OpenMembershipRepository
-  participant Decider as decideOpenMembership
+  participant Handler
+  participant Repository
+  participant Decider as decide
   participant EventStore as Event store
   participant Outbox
 
@@ -25,7 +25,7 @@ sequenceDiagram
     EventStore-->>Adapter: [MembershipOpened.v1]
     Adapter-->>Member: 202 { accepted: true, id: recorded membershipId }
   end
-  Adapter->>Adapter: parse with openMembershipSchema
+  Adapter->>Adapter: parse with schema
   break body does not match the schema
     Adapter-)Outbox: stage Invalid PARSE_FAILED with validationErrors, best effort
     Adapter-->>Member: 400 { code, reason }
@@ -42,9 +42,9 @@ sequenceDiagram
     Adapter-->>Member: 503 { code: GATEWAY_FAILURE }
   end
   EventStore-->>Repository: events and versions
-  Repository->>Repository: evolveOpenMembership into a DecisionState
+  Repository->>Repository: evolve into a DecisionState
   Repository-->>Handler: DecisionState and versions
-  Handler->>Decider: decideOpenMembership(state, command)
+  Handler->>Decider: decide(state, command)
   alt a membership is already open for this email
     Decider-->>Handler: rejected, MembershipAlreadyExists
     Handler-->>Adapter: rejected decision

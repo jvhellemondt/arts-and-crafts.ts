@@ -88,14 +88,14 @@ response.
 
 Source: [components.puml](components.puml).
 
-| Port                                                                                                                                                  | Implementation                                                                        | Runs on                                                             |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `HandleCommand<OpenMembershipCommand, ResultAsync<OpenMembershipDecision, GatewayFailure>>`                                                           | [`OpenMembershipHandler`](../../../../../../modules/membership/useCases/commands/openMembership/handler.ts)                                              | In the adapter's process                                            |
-| `LoadDecisionState<LoadedDecisionState, ResultAsync<LoadedDecisionState, GatewayFailure>>`: the decision state and the version of each concern it read | [`OpenMembershipRepository`](../../../../../../modules/membership/useCases/commands/openMembership/repository.ts), which also appends                    | In the adapter's process                                            |
-| `EvaluateCandidate<DecisionState>`                                                                                                                    | [`MembershipDoesNotAlreadyExist`](../../../../../../modules/membership/useCases/commands/openMembership/specifications/MembershipDoesNotAlreadyExist.ts) | In the adapter's process                                            |
-| `LoadDomainEvents`: `load(concerns)` returns the events tagged with any of them, and a version per concern                                            | `InMemoryEventStore`                                                                  | Memory today; DynamoDB `event_store` and `event_tags` in the target |
-| `AppendToEventStore`: `append(events, versions)` writes the events and their tags, after checking each concern in `versions` is still at that version | `InMemoryEventStore`                                                                  | Memory today; DynamoDB `event_store` and `event_tags` in the target |
-| `StageOutcomes` as the outbox: `stage(outcome)`                                                                                                       | `InMemoryOutbox`                                                                      | Memory today; DynamoDB `outbox` in the target                       |
+| Port                                                                                                                                                   | Implementation                                                                                                                                           | Runs on                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `HandleCommand<OpenMembershipCommand, ResultAsync<Decision, GatewayFailure>>`                                                                          | [`Handler`](../../../../../../modules/membership/useCases/commands/openMembership/handler.ts)                                                            | In the adapter's process                                            |
+| `LoadDecisionState<LoadedDecisionState, ResultAsync<LoadedDecisionState, GatewayFailure>>`: the decision state and the version of each concern it read | [`Repository`](../../../../../../modules/membership/useCases/commands/openMembership/repository.ts), which also appends                                  | In the adapter's process                                            |
+| `EvaluateCandidate<DecisionState>`                                                                                                                     | [`MembershipDoesNotAlreadyExist`](../../../../../../modules/membership/useCases/commands/openMembership/specifications/MembershipDoesNotAlreadyExist.ts) | In the adapter's process                                            |
+| `LoadDomainEvents`: `load(concerns)` returns the events tagged with any of them, and a version per concern                                             | `InMemoryEventStore`                                                                                                                                     | Memory today; DynamoDB `event_store` and `event_tags` in the target |
+| `AppendToEventStore`: `append(events, versions)` writes the events and their tags, after checking each concern in `versions` is still at that version  | `InMemoryEventStore`                                                                                                                                     | Memory today; DynamoDB `event_store` and `event_tags` in the target |
+| `StageOutcomes` as the outbox: `stage(outcome)`                                                                                                        | `InMemoryOutbox`                                                                                                                                         | Memory today; DynamoDB `outbox` in the target                       |
 
 The inbound adapters are [`hono.ts`](../../../../../../modules/membership/useCases/commands/openMembership/adapters/inbound/hono.ts) and
 [`lambda.ts`](../../../../../../modules/membership/useCases/commands/openMembership/adapters/inbound/lambda.ts). They differ only in how they read
@@ -106,13 +106,13 @@ and build the repository and the handler themselves.
 
 The target on AWS. None of it is provisioned yet.
 
-| Resource                                            | Used for                                         | Access pattern                                                                                                                                                   |
-| --------------------------------------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| API Gateway HTTP API, route `POST /membership/open` | The request                                      | Lambda proxy integration, payload format 2.0                                                                                                                     |
-| Lambda function `openMembership`                    | Runs the Lambda inbound adapter                  | One invocation per request                                                                                                                                       |
-| DynamoDB table `event_tags`                         | Find a recorded command, load the decision state | `Query` on the concern: `Command#<commandId>` first, then `Membership#<membershipId>` and `EmailRegistration#<email>`                                            |
+| Resource                                            | Used for                                         | Access pattern                                                                                                                                                                                                                            |
+| --------------------------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API Gateway HTTP API, route `POST /membership/open` | The request                                      | Lambda proxy integration, payload format 2.0                                                                                                                                                                                              |
+| Lambda function `openMembership`                    | Runs the Lambda inbound adapter                  | One invocation per request                                                                                                                                                                                                                |
+| DynamoDB table `event_tags`                         | Find a recorded command, load the decision state | `Query` on the concern: `Command#<commandId>` first, then `Membership#<membershipId>` and `EmailRegistration#<email>`                                                                                                                     |
 | DynamoDB table `event_store`                        | Load the decision state, append the event        | `BatchGetItem` on the global positions the tags point to; `TransactWriteItems` for the event and its three tags, conditional on each concern the decision read still being at its loaded version, and on no tag for `Command#<commandId>` |
-| DynamoDB table `outbox`                             | Stage an outcome                                 | `PutItem`                                                                                                                                                        |
+| DynamoDB table `outbox`                             | Stage an outcome                                 | `PutItem`                                                                                                                                                                                                                                 |
 
 Today the Lambda function keeps its event store and outbox in memory: they last
 while the function stays warm, and are not shared with any other function.
@@ -145,8 +145,8 @@ is `MALFORMED_JSON`; `{}` on Lambda is `PARSE_FAILED`.
 
 ## Rules and consistency
 
-| Specification                                                                         | Rejection                                                                                                                                           | Satisfied when                                                               |
-| ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Specification                                                                                                                                            | Rejection                                                                                                                                                                                                              | Satisfied when                                                               |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | [`MembershipDoesNotAlreadyExist`](../../../../../../modules/membership/useCases/commands/openMembership/specifications/MembershipDoesNotAlreadyExist.ts) | [`MembershipAlreadyExists`](../../../../../../modules/membership/useCases/commands/openMembership/specifications/MembershipDoesNotAlreadyExist.rejection.ts): `MEMBERSHIP_ALREADY_EXISTS`, "Membership already exists" | The decision state is `initial`: no `MembershipOpened.v1` for either concern |
 
 The decision reads two concerns:
@@ -156,7 +156,7 @@ The decision reads two concerns:
 - `EmailRegistration#<email>`: every membership opened with this email. This is
   what keeps an email to one membership.
 
-[`evolveOpenMembership`](../../../../../../modules/membership/useCases/commands/openMembership/evolve.ts) folds the events of both into a
+[`evolve`](../../../../../../modules/membership/useCases/commands/openMembership/evolve.ts) folds the events of both into a
 `DecisionState`: `initial` with the id, or `open` with the id, name and email.
 `MembershipOpened.v1` is tagged with both concerns, so the next decision for
 the same email reads it.
@@ -194,11 +194,11 @@ are one claim, and the event carries the lowercased address.
 | `X-Command-ID`     | Yes      | Command id the client chose; the same on every retry, `400 NO_COMMAND_ID` if absent |
 
 The body is JSON, parsed with
-[`openMembershipSchema`](../../../../../../modules/membership/useCases/commands/openMembership/adapters/inbound/schema.ts):
+[`schema`](../../../../../../modules/membership/useCases/commands/openMembership/adapters/inbound/schema.ts):
 
-| Field   | Type   | Rule                  |
-| ------- | ------ | --------------------- |
-| `name`  | string | Any string            |
+| Field   | Type   | Rule                                                  |
+| ------- | ------ | ----------------------------------------------------- |
+| `name`  | string | Any string                                            |
 | `email` | string | A valid email address, after trimming and lowercasing |
 
 ```json

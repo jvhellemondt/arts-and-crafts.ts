@@ -48,7 +48,9 @@ checked against it.
 
 ```ts
 // decision.ts
-export type OpenMembershipDecision = Decision<MembershipOpenedV1, MembershipAlreadyExists>;
+import type { Decision as DecisionOf } from "@arts-and-crafts/v5/useCases/command/shapes";
+
+export type Decision = DecisionOf<MembershipOpenedV1, MembershipAlreadyExists>;
 
 // decide.ts
 if (!new MembershipDoesNotAlreadyExist().isSatisfiedBy(state)) {

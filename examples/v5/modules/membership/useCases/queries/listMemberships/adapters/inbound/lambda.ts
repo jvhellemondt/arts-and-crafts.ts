@@ -3,17 +3,14 @@ import { parseSchema } from "@arts-and-crafts/v5-utils/adapters/inbound";
 import type { LoadProjection } from "@arts-and-crafts/v5/adapters/outbound/capabilities";
 import type { GatewayFailure } from "@arts-and-crafts/v5/adapters/outbound/shapes";
 import type { ResultAsync } from "neverthrow";
-import type { ListMembershipsProjection } from "../../projection.ts";
+import type { Projection } from "../../projection.ts";
 import { listMembershipsQuery } from "../../query.ts";
-import { ListMembershipsHandler } from "../../handler.ts";
+import { Handler } from "../../handler.ts";
 
 export function createListMembershipsLambdaHandler(
-  store: LoadProjection<
-    ListMembershipsProjection,
-    ResultAsync<ListMembershipsProjection, GatewayFailure>
-  >,
+  store: LoadProjection<Projection, ResultAsync<Projection, GatewayFailure>>,
 ) {
-  const handler = new ListMembershipsHandler(store);
+  const handler = new Handler(store);
 
   return (event: APIGatewayProxyEventV2): Promise<APIGatewayProxyStructuredResultV2> => {
     return parseSchema(listMembershipsQuery)(event.queryStringParameters ?? {})

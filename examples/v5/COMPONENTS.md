@@ -79,11 +79,11 @@ The domain layer (core/) never imports from infrastructure. All infrastructure f
 
 ```ts
 // schema.ts — declare the schema shape
-export const openMembershipSchema = openMembershipCommandPayload.omit({ membershipId: true });
+export const schema = openMembershipCommandPayload.omit({ membershipId: true });
 
 // hono.ts — the validator infers ParsedHonoBody automatically
-route.post("membership/open", sValidator("json", openMembershipSchema), async (c) => {
-  const body = c.req.valid("json"); // typed as z.output<typeof openMembershipSchema>
+route.post("membership/open", sValidator("json", schema), async (c) => {
+  const body = c.req.valid("json"); // typed as z.output<typeof schema>
 });
 ```
 
@@ -189,7 +189,7 @@ const result = await eventStore.load([...]);
 eventStore.restore();
 ```
 
-**Architecture fit.** Outbound infrastructure layer. Consumed by `OpenMembershipRepository` (loads decision state and appends accepted events) and `ListMembershipsProjector` (read side). The `sendVerificationEmail` policy reads it through `loadFrom`.
+**Architecture fit.** Outbound infrastructure layer. Consumed by openMembership's `Repository` (loads decision state and appends accepted events) and listMemberships' `Projector` (read side). The `sendVerificationEmail` policy reads it through `loadFrom`.
 
 ---
 
@@ -244,7 +244,7 @@ parseJsonBody(c).orElse((invalid) =>
 );
 ```
 
-**Architecture fit.** Outbound adapter layer. Written to by every command inbound adapter (the rejection its handler returns), by every command and policy inbound adapter (invalid input and failures), and by `ReportEmailBounceHandler` (bounces). Query adapters do not stage.
+**Architecture fit.** Outbound adapter layer. Written to by every command inbound adapter (the rejection its handler returns), by every command and policy inbound adapter (invalid input and failures), and by reportEmailBounce's `Handler` (bounces). Query adapters do not stage.
 
 ---
 
@@ -254,7 +254,7 @@ parseJsonBody(c).orElse((invalid) =>
 
 **What it is.** `Outbox = StageOutcomes<Outcome, ResultAsync<void, GatewayFailure>>` — the library's `StageOutcomes` capability as the example types it. `stage()` takes a `WithMetadata<Outcome>`: any `Rejection`, `Failure` or `Invalid`, with its `metadata` required.
 
-**Architecture fit.** Outbound port. The inbound adapters, `ReportEmailBounceHandler` and the shell depend on this type, not on `InMemoryOutbox`, so any outbox that stages outcomes can be passed in.
+**Architecture fit.** Outbound port. The inbound adapters, reportEmailBounce's `Handler` and the shell depend on this type, not on `InMemoryOutbox`, so any outbox that stages outcomes can be passed in.
 
 ---
 
@@ -285,7 +285,7 @@ for (const stored of events) {
 }
 ```
 
-**Architecture fit.** Outbound adapter layer. Used by `ListMembershipsProjector`. The same instance is also injected into `ListMembershipsHandler` for querying, so both the write-path (projector) and read-path (handler) share the same in-memory state.
+**Architecture fit.** Outbound adapter layer. Used by listMemberships' `Projector`. The same instance is also injected into listMemberships' `Handler` for querying, so both the write-path (projector) and read-path (handler) share the same in-memory state.
 
 ---
 
@@ -353,7 +353,7 @@ if (isFailure(result)) {
 **What it is.** Narrows a `Decision<TEvent, TRejection>` to `Rejected<TRejection>` by checking `!value.accepted`.
 
 ```ts
-const decision = decideOpenMembership(state, command);
+const decision = decide(state, command);
 if (isRejection(decision)) {
   return decision.rejection; // MembershipAlreadyExists
 }
@@ -522,14 +522,14 @@ type DecisionState =
 
 **Type:** State reducer (evolve function)
 
-**What it is.** `evolveOpenMembership(aggregateId, events)` folds an array of `MembershipEventV1` events into a `DecisionState`, starting from `{ status: "initial", id: aggregateId }`.
+**What it is.** `evolve(aggregateId, events)` folds an array of `MembershipEventV1` events into a `DecisionState`, starting from `{ status: "initial", id: aggregateId }`.
 
 ```ts
 case "MembershipOpened.v1":
   return { status: "open", id: state.id, name: event.payload.name, email: event.payload.email };
 ```
 
-**Why to use it.** This is the event sourcing reconstruction step. The repository loads raw events from the store, then calls `evolveOpenMembership` to produce the current state before handing it to the decider. The function is pure — given the same events it always returns the same state — making it trivially testable.
+**Why to use it.** This is the event sourcing reconstruction step. The repository loads raw events from the store, then calls `evolve` to produce the current state before handing it to the decider. The function is pure — given the same events it always returns the same state — making it trivially testable.
 
 ---
 
@@ -537,7 +537,7 @@ case "MembershipOpened.v1":
 
 **Type:** Decider function
 
-**What it is.** `decideOpenMembership(state, command)` applies business rules and returns an `OpenMembershipDecision`.
+**What it is.** `decide(state, command)` applies business rules and returns a `Decision`.
 
 **Logic:**
 1. Check `MembershipDoesNotAlreadyExist` specification against `state`.
@@ -566,8 +566,12 @@ This enforces that the same email address cannot be registered twice — the `Em
 **What it is.** A named alias for the polymorphic `Decision` type from the v5 library, parameterised with the concrete event and rejection types for this use case:
 
 ```ts
-export type OpenMembershipDecision = Decision<MembershipOpenedV1, MembershipAlreadyExists>;
+import type { Decision as DecisionOf } from "@arts-and-crafts/v5/useCases/command/shapes";
+
+export type Decision = DecisionOf<MembershipOpenedV1, MembershipAlreadyExists>;
 ```
+
+The library's type is imported as `DecisionOf`, so the use case's own type can be called `Decision`.
 
 **Why to use it.** Naming the decision type makes function signatures and test assertions readable and refactoring safe.
 
@@ -607,33 +611,35 @@ It sits next to its specification because that specification always has this rej
 
 **Type:** Repository (event-sourced decision state)
 
-**What it is.** `OpenMembershipRepository` bridges the event store and the decider. It:
+**What it is.** `Repository` bridges the event store and the decider. It:
 
-- implements `LoadDecisionState<MembershipEventV1, ResultAsync<DecisionState, GatewayFailure>>` — loads events for both the membership and email stream keys, then calls `evolveOpenMembership`;
-- appends the events of an accepted decision through `append(events)`, reporting any append failure, a lost race on the consistency boundary included, as a `GatewayFailure`.
+- implements `LoadDecisionState<LoadedDecisionState, ResultAsync<LoadedDecisionState, GatewayFailure>>` — loads events for both the membership and email stream keys, calls `evolve`, and returns the state with the version of each concern it read;
+- appends the events of an accepted decision through `append(events, versions)`, and returns a failed append as an `AppendFailure`. A `CONCURRENCY_CONFLICT` names the concerns that moved on.
 
 ```ts
-load(membershipId: string, email: string): ResultAsync<DecisionState, GatewayFailure> {
+load(membershipId: string, email: string): ResultAsync<LoadedDecisionState, GatewayFailure> {
   const streamKeys = [
     createStreamKey(ANCHOR_MEMBERSHIP, membershipId),
-    createStreamKey("EmailRegistration", email),
+    createStreamKey(ANCHOR_EMAIL, email),
   ];
-  return this.eventStore
-    .load(streamKeys)
-    .map(({ events }) => evolveOpenMembership(membershipId, events));
+  return this.eventStore.load(streamKeys).map(({ events, versions }) => ({
+    state: evolve(membershipId, events),
+    versions,
+  }));
 }
 
-append(events: MembershipEventV1[]): ResultAsync<void, GatewayFailure> {
-  return this.eventStore
-    .append(
-      events,
-      Object.fromEntries(events.map((event) => [commandConcern(event.commandId), 0])),
-    )
-    .mapErr((failure): GatewayFailure => ({ ...failure, code: "GATEWAY_FAILURE" }));
+append(
+  events: MembershipEventV1[],
+  versions: Record<StreamKey, number>,
+): ResultAsync<void, AppendFailure> {
+  return this.eventStore.append(events, {
+    ...versions,
+    ...Object.fromEntries(events.map((event) => [commandConcern(event.commandId), 0])),
+  });
 }
 ```
 
-The versions map guards only `Command#<commandId>` at `0`, so a command is appended at most once ([ADR-0016](../../packages/v5/docs/adr/0016-a-command-is-idempotent-by-its-client-chosen-id.md)). The loaded versions are not handed back to the append yet (ADR-0013).
+The versions map guards each concern the decision read at its loaded version, so a decision made on stale state is refused (ADR-0013), and `Command#<commandId>` at `0`, so a command is appended at most once ([ADR-0016](../../packages/v5/docs/adr/0016-a-command-is-idempotent-by-its-client-chosen-id.md)).
 
 **Why to use it.** The handler should not know about stream keys or event evolution — that is the repository's job. The repository is the single coupling point between the domain model and the event store, for reads and for the append — see [ADR-0010](../../packages/v5/docs/adr/0010-the-command-handler-appends-through-its-repository.md).
 
@@ -643,30 +649,42 @@ The versions map guards only `Command#<commandId>` at `0`, so a command is appen
 
 **Type:** Command handler
 
-**What it is.** `OpenMembershipHandler` implements `HandleCommand<OpenMembershipCommand, ResultAsync<OpenMembershipDecision, GatewayFailure>>`. It orchestrates the full command processing flow as one neverthrow chain, with the repository as its only dependency:
+**What it is.** `Handler` implements `HandleCommand<OpenMembershipCommand, ResultAsync<Decision, GatewayFailure>>`. It orchestrates the full command processing flow as one neverthrow chain, with the repository as its only dependency:
 
 ```
-load state → decide → append the events if accepted → return decision
+load state → decide → append the events if accepted → once more on a conflict over a read concern → return decision
 ```
 
 ```ts
-handle(command: OpenMembershipCommand): ResultAsync<OpenMembershipDecision, GatewayFailure> {
+handle(command: OpenMembershipCommand): ResultAsync<Decision, GatewayFailure> {
+  return this.attempt(command)
+    .orElse((failure) =>
+      isConflictOverTheDecision(failure, command) ? this.attempt(command) : errAsync(failure),
+    )
+    .mapErr((failure): GatewayFailure => ({ ...failure, code: "GATEWAY_FAILURE" }));
+}
+
+private attempt(
+  command: OpenMembershipCommand,
+): ResultAsync<Decision, AppendFailure> {
   return this.repository
     .load(command.payload.membershipId, command.payload.email)
-    .map((state) => decideOpenMembership(state, command))
-    .andThen((decision) =>
-      decision.accepted
-        ? this.repository.append(decision.events).map(() => decision)
-        : okAsync(decision),
-    );
+    .andThen(({ state, versions }) => {
+      const decision = decide(state, command);
+      return decision.accepted
+        ? this.repository.append(decision.events, versions).map(() => decision)
+        : okAsync(decision);
+    });
 }
 ```
+
+`isConflictOverTheDecision` is true for a `CONCURRENCY_CONFLICT` that does not name `Command#<commandId>`: another command claimed a concern the decision read, so deciding again on fresh state gives the right answer, usually a rejection. When the command's own concern moved, the same command was appended meanwhile, and the handler does not decide again.
 
 Only an accepted decision writes anything. A rejected decision is returned as it is, for the inbound adapter to stage and answer.
 
 **Return type contract:**
 - `Ok(decision)` where `decision.accepted` is `true` or `false` — both an accepted and a rejected decision are success values (ADR-009); the domain saying no is not an infrastructure error.
-- `Err(GatewayFailure)` — infrastructure failed, either at `load` or at `append`. All gateways are called sequentially (never combined), so one `GatewayFailure` value is enough — see [ADR-0010](../../packages/v5/docs/adr/0010-the-command-handler-appends-through-its-repository.md).
+- `Err(GatewayFailure)` — infrastructure failed at `load` or at `append`, or the append conflicted and the handler gave up: the same command was appended meanwhile, or the second attempt conflicted too. All gateways are called sequentially (never combined), so one `GatewayFailure` value is enough — see [ADR-0010](../../packages/v5/docs/adr/0010-the-command-handler-appends-through-its-repository.md).
 
 ---
 
@@ -677,7 +695,7 @@ Only an accepted decision writes anything. A rejected decision is returned as it
 **What it is.** Derives the HTTP request body schema from the command payload by omitting `membershipId` (which is server-generated):
 
 ```ts
-export const openMembershipSchema = openMembershipCommandPayload.omit({ membershipId: true });
+export const schema = openMembershipCommandPayload.omit({ membershipId: true });
 ```
 
 Keeping it as a separate file means it can be tested independently and imported by the adapter without importing the full command module.
@@ -694,7 +712,7 @@ Keeping it as a separate file means it can be tested independently and imported 
 1. Reads `X-Correlation-ID` and `X-Causation-ID` headers into the command's metadata, and the client's command id from the required `X-Command-ID` header (`commandIdFromHeaders`).
 2. Parses the JSON body.
 3. Loads the events already recorded for the command id (`loadRecordedCommand`). If there are any, the command was handled before: it answers `202` with the recorded membership id and does nothing else ([ADR-0016](../../packages/v5/docs/adr/0016-a-command-is-idempotent-by-its-client-chosen-id.md)).
-4. Validates the body against `openMembershipSchema`, constructs the command (with the client's command id and a server-side `membershipId`) and hands it to the handler.
+4. Validates the body against `schema`, constructs the command (with the client's command id and a server-side `membershipId`) and hands it to the handler.
 5. Stages the outcomes it meets in the outbox, best effort: the rejection the handler returns, as the decider made it, and a missing command id, a malformed body, a body that does not match the schema, or an infrastructure failure, with the request's metadata.
 6. Maps the outcome to an HTTP response:
    - Accepted, now or before → `202` with `{ accepted: true, id }`.
@@ -766,7 +784,7 @@ A policy is an inbound adapter, a handler and an outbound adapter. It decides no
 
 **Type:** Policy handler (`HandleEvent<MembershipOpenedV1, ResultAsync<void, GatewayFailure>>`)
 
-**What it is.** `SendVerificationEmailHandler` reacts to `MembershipOpened.v1` by sending an email via `EmailGateway`. It uses the event's id as the idempotency key, so handling the same event twice does not send a second email, and tags the message with the event's correlation id.
+**What it is.** `Handler` reacts to `MembershipOpened.v1` by sending an email via `EmailGateway`. It uses the event's id as the idempotency key, so handling the same event twice does not send a second email, and tags the message with the event's correlation id.
 
 ```ts
 handle(event: MembershipOpenedV1): ResultAsync<void, GatewayFailure> {
@@ -802,7 +820,7 @@ On a failure it stages the failure (with the event's metadata, and the event's i
 
 **Type:** Policy handler (`HandleEvent<EmailBounced, ResultAsync<void, GatewayFailure>>`)
 
-**What it is.** `ReportEmailBounceHandler` stages a bounce as a failure (`code: "EMAIL_BOUNCED"`) in the flow of the email it reports on: the `correlationId` comes from the report's tags, and the report's id is the `causationId`. A bounce is the provider's fact, not a decision, so it never becomes a domain event.
+**What it is.** `Handler` stages a bounce as a failure (`code: "EMAIL_BOUNCED"`) in the flow of the email it reports on: the `correlationId` comes from the report's tags, and the report's id is the `causationId`. A bounce is the provider's fact, not a decision, so it never becomes a domain event.
 
 ### `useCases/policies/reportEmailBounce/adapters/inbound/hono.ts`
 
@@ -833,13 +851,13 @@ On a failure it stages the failure (with the event's metadata, and the event's i
 
 ```ts
 export interface MembershipSummary { id: string; name: string; email: string; status: "open" }
-export type ListMembershipsProjection = Record<string, MembershipSummary>;
-export const emptyProjection: ListMembershipsProjection = {};
+export type Projection = Record<string, MembershipSummary>;
+export const emptyProjection: Projection = {};
 
 export function apply(
-  state: ListMembershipsProjection,
+  state: Projection,
   event: MembershipEventV1,
-): ListMembershipsProjection {
+): Projection {
   switch (event.type) {
     case "MembershipOpened.v1":
       return { ...state, [event.payload.membershipId]: { ... } };
@@ -857,7 +875,7 @@ export function apply(
 
 **Type:** Read model projector
 
-**What it is.** `ListMembershipsProjector` advances the `ListMembershipsProjection` by processing new events from the event store in batches. It runs on a timer (`tick()` called from `main.ts`).
+**What it is.** `Projector` advances the `Projection` by processing new events from the event store in batches. It runs on a timer (`tick()` called from `main.ts`).
 
 **Flow per tick:**
 1. Load the current checkpoint from the store.
@@ -873,7 +891,7 @@ export function apply(
 
 **Type:** Query handler
 
-**What it is.** `ListMembershipsHandler` implements `HandleQuery<ListMembershipsQuery, Promise<MembershipSummary[] | GatewayFailure>>`. It loads the projection and filters by `status` if provided:
+**What it is.** `Handler` implements `HandleQuery<ListMembershipsQuery, Promise<MembershipSummary[] | GatewayFailure>>`. It loads the projection and filters by `status` if provided:
 
 ```ts
 async handle(query): Promise<MembershipSummary[] | GatewayFailure> {

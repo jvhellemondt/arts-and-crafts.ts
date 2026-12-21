@@ -19,7 +19,7 @@ import type {
 } from "@arts-and-crafts/v5/adapters/outbound/shapes";
 import type { AppendFailure } from "@examples/shared/adapters/outbound/EventStore.InMemory.ts";
 import type { MembershipEventV1 } from "@examples/modules/membership/core/events/index.ts";
-import type { ListMembershipsProjection } from "@examples/modules/membership/useCases/queries/listMemberships/projection.ts";
+import type { Projection as ListMembershipsProjection } from "@examples/modules/membership/useCases/queries/listMemberships/projection.ts";
 import type { ResultAsync } from "neverthrow";
 import type { Outbox } from "@examples/shared/adapters/outbound/Outbox.ts";
 import { createOpenMembershipHonoHandler } from "@examples/modules/membership/useCases/commands/openMembership/adapters/inbound/hono.ts";

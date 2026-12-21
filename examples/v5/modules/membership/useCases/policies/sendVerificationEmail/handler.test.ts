@@ -1,7 +1,7 @@
 import type { MembershipOpenedV1 } from "@examples/modules/membership/core/events/v1/MembershipOpenedV1.ts";
 import { InMemoryEmailGateway } from "@examples/shared/adapters/outbound/EmailGateway.ts";
 import { randomUUID } from "node:crypto";
-import { SendVerificationEmailHandler } from "./handler.ts";
+import { Handler } from "./handler.ts";
 
 const makeEvent = (): MembershipOpenedV1 => ({
   kind: "domain",
@@ -15,13 +15,13 @@ const makeEvent = (): MembershipOpenedV1 => ({
   metadata: { correlationId: randomUUID(), causationId: randomUUID() },
 });
 
-describe("SendVerificationEmailHandler", () => {
+describe("Handler", () => {
   let gateway: InMemoryEmailGateway;
-  let handler: SendVerificationEmailHandler;
+  let handler: Handler;
 
   beforeEach(() => {
     gateway = new InMemoryEmailGateway();
-    handler = new SendVerificationEmailHandler(gateway);
+    handler = new Handler(gateway);
   });
 
   it("sends the verification email to the member who opened the membership", async () => {

@@ -1,6 +1,6 @@
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import { InMemoryProjectionStore } from "@examples/shared/adapters/outbound/ProjectionStore.InMemory.ts";
-import type { ListMembershipsProjection, MembershipSummary } from "../../projection.ts";
+import type { Projection, MembershipSummary } from "../../projection.ts";
 import { createListMembershipsLambdaHandler } from "./lambda.ts";
 
 function buildEvent(query: Record<string, string> = {}): APIGatewayProxyEventV2 {
@@ -8,11 +8,11 @@ function buildEvent(query: Record<string, string> = {}): APIGatewayProxyEventV2 
 }
 
 describe("createListMembershipsLambdaHandler", () => {
-  let store: InMemoryProjectionStore<ListMembershipsProjection>;
+  let store: InMemoryProjectionStore<Projection>;
   let invoke: ReturnType<typeof createListMembershipsLambdaHandler>;
 
   beforeEach(() => {
-    store = new InMemoryProjectionStore<ListMembershipsProjection>({});
+    store = new InMemoryProjectionStore<Projection>({});
     invoke = createListMembershipsLambdaHandler(store);
   });
 

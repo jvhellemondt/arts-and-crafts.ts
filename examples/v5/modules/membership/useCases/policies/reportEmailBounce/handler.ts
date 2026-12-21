@@ -4,10 +4,7 @@ import type { Outbox } from "@examples/shared/adapters/outbound/Outbox.ts";
 import type { ResultAsync } from "neverthrow";
 import type { EmailBounced } from "./report.ts";
 
-export class ReportEmailBounceHandler implements HandleEvent<
-  EmailBounced,
-  ResultAsync<void, GatewayFailure>
-> {
+export class Handler implements HandleEvent<EmailBounced, ResultAsync<void, GatewayFailure>> {
   constructor(private readonly outbox: Outbox) {}
 
   handle(report: EmailBounced): ResultAsync<void, GatewayFailure> {
